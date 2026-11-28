@@ -510,7 +510,7 @@ describe('Settings Repository', () => {
       biometricEnabled: false,
       themeColor: '#0984E3',
       darkMode: 'dark' as const,
-      currencySymbol: '$',
+      baseCurrency: 'USD',
       netWorthGoal: 500000,
     };
     await SettingsRepository.saveAll(settings);
@@ -521,7 +521,7 @@ describe('Settings Repository', () => {
     expect(loaded.biometricEnabled).toBe(false);
     expect(loaded.themeColor).toBe('#0984E3');
     expect(loaded.darkMode).toBe('dark');
-    expect(loaded.currencySymbol).toBe('$');
+    expect(loaded.baseCurrency).toBe('USD');
     expect(loaded.netWorthGoal).toBe(500000);
   });
 
@@ -530,7 +530,7 @@ describe('Settings Repository', () => {
     expect(loaded.appLockEnabled).toBe(false);
     expect(loaded.pinHash).toBeNull();
     expect(loaded.themeColor).toBe('#6C5CE7');
-    expect(loaded.currencySymbol).toBe('¥');
+    expect(loaded.baseCurrency).toBe('CNY');
   });
 });
 

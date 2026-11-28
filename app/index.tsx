@@ -25,6 +25,7 @@ import { useAssetStore } from '@/stores/asset-store';
 import { useCashFlowStore } from '@/stores/cash-flow-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { NetWorthCalculator } from '@/engine/NetWorthCalculator';
+import { ExchangeRateService } from '@/services/exchange-rate-service';
 import { CashFlowCalculator } from '@/engine/CashFlowCalculator';
 import { ProjectionCalculator } from '@/engine/ProjectionCalculator';
 import type { ProjectionDetail } from '@/engine/ProjectionCalculator';
@@ -73,7 +74,7 @@ export default function DashboardScreen() {
   const { assets, loadAssets } = useAssetStore();
   // 现金流变动会改变预测，所以它是 loadData 的依赖之一
   const { cashFlows, loadCashFlows } = useCashFlowStore();
-  const { netWorthGoal, currencySymbol, update } = useSettingsStore();
+  const { netWorthGoal, currencySymbol, update, baseCurrency } = useSettingsStore();
   const toast = useToast();
 
   const [netWorth, setNetWorth] = useState<NetWorthResult | null>(null);
@@ -107,7 +108,7 @@ export default function DashboardScreen() {
 
   const loadData = useCallback(async () => {
     const now = new Date();
-    const nw = await NetWorthCalculator.calculate(now);
+    const nw = await NetWorthCalculator.calculate(now, baseCurrency);
     setNetWorth(nw);
 
     // 现金流取自 store，也就是用户刚编辑过的那份
@@ -185,12 +186,19 @@ export default function DashboardScreen() {
     // 余额按「结转」算（当天没更新的账户沿用最近一次余额），估值取该日之前最近一条、
     // 无记录时回落购入价 —— 与搬进引擎之前的行为逐点一致。
     const allSnapshots = await BalanceSnapshotRepository.getAllSnapshotsChronological();
+    // 历史趋势：为每个快照日算好 accountId → 汇率，按快照日汇率换算净资产
+    const ratesByAccountByDate = await ExchangeRateService.getRatesByAccountForDates(
+      accounts,
+      baseCurrency,
+      allDatesChrono
+    );
     const series = NetWorthCalculator.buildTrendSeries({
       accounts,
       trackedAssets,
       valuationHistories,
       dates: allDatesChrono,
       snapshots: allSnapshots,
+      ratesByAccountByDate,
     });
     const valueAt = (date: string) => series.get(date)?.netWorth ?? 0;
 
@@ -229,7 +237,7 @@ export default function DashboardScreen() {
     const allFullDates = allPointsFull.map(p => p.date);
     const allValues = allPointsFull.map(p => p.value);
     setAllTrendData({ labels: allLabels, fullDates: allFullDates, datasets: [{ data: allValues }] });
-  }, [assets, accounts, cashFlows, timeRange, netWorthGoal]);
+  }, [assets, accounts, cashFlows, timeRange, netWorthGoal, baseCurrency]);
 
   useFocusEffect(useCallback(() => {
     loadAccounts();

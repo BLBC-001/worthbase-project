@@ -68,6 +68,7 @@ function makeAccount(overrides: Partial<Account> = {}): Account {
     type: AccountType.WECHAT,
     icon: null,
     sortOrder: 1,
+    currencyCode: 'CNY',
     maturityDate: null,
     deletedAt: null,
     createdAt: '2025-01-01T00:00:00Z',
@@ -112,6 +113,7 @@ beforeEach(() => {
     biometricEnabled: false,
     themeColor: '#6C5CE7',
     darkMode: 'system',
+    baseCurrency: 'CNY',
     currencySymbol: '¥',
     netWorthGoal: null,
     isLoading: false,
@@ -355,7 +357,7 @@ describe('Settings Store', () => {
       biometricEnabled: false,
       themeColor: '#0984E3',
       darkMode: 'dark' as const,
-      currencySymbol: '$',
+      baseCurrency: 'USD',
       netWorthGoal: 500000,
     });
 
@@ -378,11 +380,12 @@ describe('Settings Store', () => {
   });
 
   test('update: merges with existing settings', async () => {
-    useSettingsStore.setState({ themeColor: '#6C5CE7', currencySymbol: '¥' });
+    useSettingsStore.setState({ themeColor: '#6C5CE7', baseCurrency: 'CNY' });
     (SettingsRepository.saveAll as jest.Mock).mockResolvedValue({});
 
-    await useSettingsStore.getState().update({ currencySymbol: '$' });
+    await useSettingsStore.getState().update({ baseCurrency: 'USD' });
 
+    // currencySymbol 由 baseCurrency 派生（USD → $）
     expect(useSettingsStore.getState().currencySymbol).toBe('$');
     expect(useSettingsStore.getState().themeColor).toBe('#6C5CE7');
   });
@@ -394,6 +397,7 @@ describe('Settings Store', () => {
     expect(state.biometricEnabled).toBe(false);
     expect(state.themeColor).toBe('#6C5CE7');
     expect(state.darkMode).toBe('system');
+    expect(state.baseCurrency).toBe('CNY');
     expect(state.currencySymbol).toBe('¥');
     expect(state.netWorthGoal).toBeNull();
   });

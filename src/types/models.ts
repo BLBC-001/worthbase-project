@@ -19,6 +19,8 @@ export interface Account {
   type: AccountType;
   icon: string | null;
   sortOrder: number;
+  /** 账户货币（ISO 4217 代码，如 CNY/HKD/MOP/USD）。余额按此货币换算到基准货币。 */
+  currencyCode: string;
   /**
    * 到期日 (YYYY-MM-DD) — 定期存款等未到期前不计入「可用资金」，
    * 到期日当天及之后计入。始终计入净资产。null = 随时可动用。
@@ -302,8 +304,8 @@ export interface AppSettings {
   themeColor: string;
   /** 'system' | 'light' | 'dark' */
   darkMode: 'system' | 'light' | 'dark';
-  /** Currency symbol */
-  currencySymbol: string;
+  /** 基准货币（ISO 4217 代码）。所有账户余额、资产估值汇总到该货币。 */
+  baseCurrency: string;
   /** Net worth target amount */
   netWorthGoal: number | null;
 }
@@ -315,6 +317,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   biometricEnabled: false,
   themeColor: '#6C5CE7',
   darkMode: 'system',
-  currencySymbol: '¥',
+  baseCurrency: 'CNY',
   netWorthGoal: null,
 };

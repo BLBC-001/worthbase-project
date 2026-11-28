@@ -64,7 +64,7 @@ gates 全绿 → 构建 APK → 用 runner 预装的 `gh` 发 Release，附件�
 
 ## Database Migrations
 
-- Current version: v11 (see `src/db/migrations.ts`)
+- Current version: v12 (see `src/db/migrations.ts`)
 - Migrations must be idempotent
 - Bump `CURRENT_VERSION` constant when adding new migration
 - **改不了列约束**：`client.ts` 开了 `PRAGMA foreign_keys = ON`，而 `runMigrations` 把每个
@@ -73,8 +73,8 @@ gates 全绿 → 构建 APK → 用 runner 预装的 `gh` 发 Release，附件�
   而不是重建旧表（v11 的 `cash_flows` 就是这么来的，见 `openspec/changes/future-usable-assets/design.md` D4）
 - 安全的 migration 只有两种：`ALTER TABLE ... ADD COLUMN`（用 `PRAGMA table_info` 探测幂等）
   和 `CREATE TABLE IF NOT EXISTS`
-- Migration 测试仅有 v11 一例（`__tests__/usable-assets.test.ts`，用 sql.js 造 v10 老库跑升级）；
-  v1–v10 仍无覆盖 —— 见 `docs/test-plan.md` (gap G5 / task T9)
+- Migration 测试仅有 v10→v12 一条升级路径（`__tests__/usable-assets.test.ts`，用 sql.js 造 v10 老库跑升级），
+  外加 v11 / v12 各自的重入用例；v1–v9 仍无覆盖 —— 见 `docs/test-plan.md` (gap G5 / task T9)
 
 ## Type Checking
 

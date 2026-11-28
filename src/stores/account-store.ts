@@ -21,11 +21,12 @@ interface AccountStore {
     type: AccountType,
     icon?: string | null,
     initialBalance?: number,
-    maturityDate?: string | null
+    maturityDate?: string | null,
+    currencyCode?: string
   ) => Promise<Account>;
   editAccount: (
     id: string,
-    updates: Partial<Pick<Account, 'name' | 'type' | 'icon' | 'maturityDate'>>
+    updates: Partial<Pick<Account, 'name' | 'type' | 'icon' | 'maturityDate' | 'currencyCode'>>
   ) => Promise<void>;
   updateBalance: (accountId: string, balance: number, date?: string) => Promise<void>;
   deleteAccount: (id: string) => Promise<void>;
@@ -45,7 +46,7 @@ export const useAccountStore = create<AccountStore>((set, get) => ({
     set({ accounts, balances, isLoading: false });
   },
 
-  addAccount: async (name, type, icon = null, initialBalance?: number, maturityDate?: string | null) => {
+  addAccount: async (name, type, icon = null, initialBalance?: number, maturityDate?: string | null, currencyCode?: string) => {
     const maxOrder = Math.max(0, ...get().accounts.map(a => a.sortOrder));
     const account = await AccountRepository.create({
       name,
@@ -53,6 +54,7 @@ export const useAccountStore = create<AccountStore>((set, get) => ({
       icon,
       sortOrder: maxOrder + 1,
       maturityDate: maturityDate ?? null,
+      currencyCode,
     });
 
     if (initialBalance !== undefined && initialBalance !== 0) {

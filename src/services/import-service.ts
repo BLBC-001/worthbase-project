@@ -15,6 +15,11 @@ import { ValuationRepository } from '@/db/valuation-repository';
 import { SettingsRepository } from '@/db/settings-repository';
 import { getDatabase } from '@/db/client';
 import {
+  DEFAULT_BASE_CURRENCY,
+  isoCodeFromLegacySymbol,
+  normalizeCurrencyCode,
+} from '@/types/currencies';
+import {
   AccountType,
   AssetCategory,
   AmortizationType,
@@ -93,6 +98,8 @@ export const ImportService = {
             name: a.name, type: a.type, icon: a.icon ?? null, sortOrder: a.sortOrder ?? 0,
             // 老备份没有 maturityDate —— 回落 null（随时可动用）
             maturityDate: a.maturityDate ?? null,
+            // 老备份没有 currencyCode —— 回落默认货币（人民币）
+            currencyCode: a.currencyCode ?? DEFAULT_BASE_CURRENCY,
           });
           accountIdMap.set(a.id, created.id);
         }
@@ -193,7 +200,12 @@ export const ImportService = {
 
       // Import settings
       if (data.settings) {
-        await SettingsRepository.saveAll(data.settings);
+        const s = data.settings;
+        await SettingsRepository.saveAll({
+          ...s,
+          // 老备份只有 currencySymbol（符号）—— 一次性映射到 ISO 代码
+          baseCurrency: normalizeCurrencyCode(s.baseCurrency) ?? isoCodeFromLegacySymbol(s.currencySymbol),
+        });
       }
     });
   },

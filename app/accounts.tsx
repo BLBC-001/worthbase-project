@@ -18,6 +18,8 @@ import { useRouter } from 'expo-router';
 import { useAppTheme, formatCurrency, formatDate, getCurrentDate } from '@/utils/format';
 import { useAccountStore } from '@/stores/account-store';
 import { useSettingsStore } from '@/stores/settings-store';
+import { ExchangeRateService } from '@/services/exchange-rate-service';
+import { CURRENCIES, CURRENCY_ORDER, currencySymbolFor, DEFAULT_BASE_CURRENCY } from '@/types/currencies';
 import { BalanceSnapshotRepository } from '@/db/balance-snapshot-repository';
 import {
   AccountType,
@@ -55,7 +57,7 @@ export default function AccountsScreen() {
   const router = useRouter();
   const toast = useToast();
   const { accounts, balances, loadAccounts, addAccount, editAccount, updateBalance, deleteAccount, hardDelete } = useAccountStore();
-  const { currencySymbol } = useSettingsStore();
+  const { currencySymbol, baseCurrency } = useSettingsStore();
   const [showAddSheet, setShowAddSheet] = useState(false);
   const [updateTarget, setUpdateTarget] = useState<Account | null>(null);
   const [editTarget, setEditTarget] = useState<Account | null>(null);
@@ -67,11 +69,24 @@ export default function AccountsScreen() {
   const [accountHistoryTarget, setAccountHistoryTarget] = useState<Account | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [previousBalances, setPreviousBalances] = useState<Map<string, number>>(new Map());
+  // 各账户 → 基准货币的汇率（换算后汇总）。无外币账户时恒等（不发起网络请求）。
+  const [rates, setRates] = useState<Map<string, number>>(new Map());
 
   useEffect(() => {
     loadAccounts();
     BalanceSnapshotRepository.getPreviousBalances().then(setPreviousBalances);
   }, [loadAccounts]);
+
+  useEffect(() => {
+    let cancelled = false;
+    ExchangeRateService.getRatesByAccount(accounts, baseCurrency)
+      .then(rates => { if (!cancelled) setRates(rates); })
+      .catch(() => { /* 汇率不可用时回落恒等（1:1），列表仍可渲染 */ });
+    return () => { cancelled = true; };
+  }, [accounts, baseCurrency]);
+
+  const convertedBalance = (accountId: string) =>
+    (balances.get(accountId) ?? 0) * (rates.get(accountId) ?? 1);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -81,7 +96,7 @@ export default function AccountsScreen() {
     setTimeout(() => setRefreshing(false), 400);
   };
 
-  const totalBalance = accounts.reduce((sum, a) => sum + (balances.get(a.id) ?? 0), 0);
+  const totalBalance = accounts.reduce((sum, a) => sum + convertedBalance(a.id), 0);
 
   // 按流动性分三组。分组口径与总览页、净资产计算共用 accountBuckets.ts，
   // 三处不会走偏：「受限」= 公积金（永久）+ 未到期定期（临时）。
@@ -92,7 +107,7 @@ export default function AccountsScreen() {
       bucket,
       title,
       data: buckets[bucket],
-      subtotal: buckets[bucket].reduce((sum, a) => sum + (balances.get(a.id) ?? 0), 0),
+      subtotal: buckets[bucket].reduce((sum, a) => sum + convertedBalance(a.id), 0),
     }))
     .filter(section => section.data.length > 0);
 
@@ -249,22 +264,24 @@ export default function AccountsScreen() {
               </View>
               <TouchableOpacity onPress={() => setUpdateTarget(item)} activeOpacity={0.7} style={styles.cardBalanceWrap}>
                 <Text style={[styles.cardBalance, { color: theme.colors.onSurface }]}>
-                  {formatCurrency(balances.get(item.id) ?? 0, currencySymbol)}
+                  {formatCurrency(balances.get(item.id) ?? 0, currencySymbolFor(item.currencyCode))}
                 </Text>
                 {(() => {
-                  const current = balances.get(item.id) ?? 0;
+                  const raw = balances.get(item.id) ?? 0;
+                  // 占比按换算成基准货币后的金额计算，避免混币相加失真
+                  const current = convertedBalance(item.id);
                   const sharePct = totalBalance !== 0 ? (current / totalBalance) * 100 : 0;
                   const share = sharePct >= 0.05 ? sharePct.toFixed(1) : null;
                   const prev = previousBalances.get(item.id);
                   let deltaText = '';
                   let deltaColor = theme.colors.onSurfaceVariant;
                   if (prev !== undefined) {
-                    const delta = current - prev;
+                    const delta = raw - prev;
                     if (delta !== 0) {
                       const pct = prev !== 0 ? ((delta / Math.abs(prev)) * 100).toFixed(1) : null;
                       const sign = delta > 0 ? '+' : '';
                       deltaColor = delta > 0 ? theme.colors.error : theme.colors.success;
-                      deltaText = `${sign}${formatCurrency(delta, currencySymbol)}${pct ? ` (${sign}${pct}%)` : ''}`;
+                      deltaText = `${sign}${formatCurrency(delta, currencySymbolFor(item.currencyCode))}${pct ? ` (${sign}${pct}%)` : ''}`;
                     }
                   }
                   if (!share && !deltaText) return null;
@@ -298,9 +315,9 @@ export default function AccountsScreen() {
       <AddAccountSheet
         visible={showAddSheet}
         onClose={() => setShowAddSheet(false)}
-        onAdd={async (name, type, initialBalance, icon, maturityDate) => {
+        onAdd={async (name, type, initialBalance, icon, maturityDate, currencyCode) => {
           try {
-            await addAccount(name, type, icon ?? null, initialBalance, maturityDate ?? null);
+            await addAccount(name, type, icon ?? null, initialBalance, maturityDate ?? null, currencyCode);
             setShowAddSheet(false);
             toast.show('账户已添加', 'success');
           } catch (err) {
@@ -327,9 +344,9 @@ export default function AccountsScreen() {
       <EditAccountSheet
         account={editTarget}
         onClose={() => setEditTarget(null)}
-        onSave={async (id, name, type, icon, maturityDate) => {
+        onSave={async (id, name, type, icon, maturityDate, currencyCode) => {
           try {
-            await editAccount(id, { name, type, icon: icon ?? null, maturityDate: maturityDate ?? null });
+            await editAccount(id, { name, type, icon: icon ?? null, maturityDate: maturityDate ?? null, currencyCode });
             setEditTarget(null);
             toast.show('已保存', 'success');
           } catch (err) {
@@ -434,16 +451,20 @@ function AddAccountSheet({ visible, onClose, onAdd }: {
     type: AccountType,
     initialBalance?: number,
     icon?: string | null,
-    maturityDate?: string | null
+    maturityDate?: string | null,
+    currencyCode?: string
   ) => void;
 }) {
   const theme = useAppTheme();
+  const { baseCurrency } = useSettingsStore();
   const [name, setName] = useState('');
   const [type, setType] = useState<AccountType>(AccountType.WECHAT);
   const [initialBalance, setInitialBalance] = useState('');
   const [customIcon, setCustomIcon] = useState<string | null>(null);
   const [iconPickerVisible, setIconPickerVisible] = useState(false);
   const [maturityDate, setMaturityDate] = useState<string | null>(null);
+  // 新账户默认跟随基准货币
+  const [currencyCode, setCurrencyCode] = useState<string>(baseCurrency);
   const types = Object.values(AccountType);
 
   // 到期日只对「一笔钱锁到某天」的账户有意义：负债账户和公积金（永久受限）不显示
@@ -470,6 +491,17 @@ function AddAccountSheet({ visible, onClose, onAdd }: {
             selected={type === t}
             onPress={() => setType(t)}
             icon={ACCOUNT_TYPE_ICONS[t]}
+          />
+        ))}
+      </View>
+      <Text style={[styles.label, { color: theme.colors.onSurfaceVariant }]}>账户货币</Text>
+      <View style={styles.typeGrid}>
+        {CURRENCY_ORDER.map(code => (
+          <AppChip
+            key={code}
+            label={CURRENCIES[code].nameZh}
+            selected={currencyCode === code}
+            onPress={() => setCurrencyCode(code)}
           />
         ))}
       </View>
@@ -509,11 +541,12 @@ function AddAccountSheet({ visible, onClose, onAdd }: {
                 balance = -balance;
               }
             }
-            onAdd(name.trim(), type, balance, customIcon, showMaturityDate ? maturityDate : null);
+            onAdd(name.trim(), type, balance, customIcon, showMaturityDate ? maturityDate : null, currencyCode);
             setName('');
             setInitialBalance('');
             setCustomIcon(null);
             setMaturityDate(null);
+            setCurrencyCode(baseCurrency);
           }}
           style={styles.sheetBtn}
         />
@@ -537,7 +570,6 @@ function UpdateBalanceSheet({ account, currentBalance, onClose, onUpdate }: {
   onUpdate: (accountId: string, balance: number) => void;
 }) {
   const theme = useAppTheme();
-  const { currencySymbol } = useSettingsStore();
   const [balance, setBalance] = useState('');
 
   useEffect(() => { setBalance(''); }, [account]);
@@ -551,7 +583,7 @@ function UpdateBalanceSheet({ account, currentBalance, onClose, onUpdate }: {
         {account.name}
       </Text>
       <Text style={[styles.currentBalance, { color: theme.colors.tertiary }]}>
-        当前余额: {formatCurrency(currentBalance, currencySymbol)}
+        当前余额: {formatCurrency(currentBalance, currencySymbolFor(account.currencyCode))}
       </Text>
       <AppTextInput bottomSheet
         label="输入新余额"
@@ -640,7 +672,8 @@ function EditAccountSheet({ account, onClose, onSave, onArchive, onHardDelete }:
     name: string,
     type: AccountType,
     icon?: string | null,
-    maturityDate?: string | null
+    maturityDate?: string | null,
+    currencyCode?: string
   ) => void;
   onArchive: (account: Account) => void;
   onHardDelete: (account: Account) => void;
@@ -651,6 +684,7 @@ function EditAccountSheet({ account, onClose, onSave, onArchive, onHardDelete }:
   const [customIcon, setCustomIcon] = useState<string | null>(null);
   const [iconPickerVisible, setIconPickerVisible] = useState(false);
   const [maturityDate, setMaturityDate] = useState<string | null>(null);
+  const [currencyCode, setCurrencyCode] = useState<string>(DEFAULT_BASE_CURRENCY);
   const types = Object.values(AccountType);
 
   useEffect(() => {
@@ -659,6 +693,7 @@ function EditAccountSheet({ account, onClose, onSave, onArchive, onHardDelete }:
       setType(account.type);
       setCustomIcon(account.icon);
       setMaturityDate(account.maturityDate);
+      setCurrencyCode(account.currencyCode ?? DEFAULT_BASE_CURRENCY);
     }
   }, [account]);
 
@@ -687,6 +722,17 @@ function EditAccountSheet({ account, onClose, onSave, onArchive, onHardDelete }:
           />
         ))}
       </View>
+      <Text style={[styles.label, { color: theme.colors.onSurfaceVariant }]}>账户货币</Text>
+      <View style={styles.typeGrid}>
+        {CURRENCY_ORDER.map(code => (
+          <AppChip
+            key={code}
+            label={CURRENCIES[code].nameZh}
+            selected={currencyCode === code}
+            onPress={() => setCurrencyCode(code)}
+          />
+        ))}
+      </View>
       {showMaturityDate ? (
         <MaturityDateField value={maturityDate} onChange={setMaturityDate} />
       ) : null}
@@ -708,7 +754,7 @@ function EditAccountSheet({ account, onClose, onSave, onArchive, onHardDelete }:
           variant="primary"
           disabled={!name.trim()}
           onPress={() =>
-            onSave(account.id, name.trim(), type, customIcon, showMaturityDate ? maturityDate : null)
+            onSave(account.id, name.trim(), type, customIcon, showMaturityDate ? maturityDate : null, currencyCode)
           }
           style={styles.sheetBtn}
         />
@@ -822,7 +868,6 @@ function AccountHistorySheet({ account, onClose }: {
   onClose: () => void;
 }) {
   const theme = useAppTheme();
-  const { currencySymbol } = useSettingsStore();
   const [snapshots, setSnapshots] = useState<{ date: string; balance: number }[]>([]);
 
   async function loadSnapshots(accountId: string) {
@@ -873,11 +918,11 @@ function AccountHistorySheet({ account, onClose }: {
                 </Text>
                 <View style={styles.historyRight}>
                   <Text style={[styles.historyTotal, { color: theme.colors.onSurface }]}>
-                    {formatCurrency(item.balance, currencySymbol)}
+                    {formatCurrency(item.balance, currencySymbolFor(account.currencyCode))}
                   </Text>
                   {delta !== null && delta !== 0 && (
                     <Text style={[styles.historyDelta, { color: delta > 0 ? theme.colors.error : theme.colors.success }]}>
-                      {delta > 0 ? '+' : ''}{formatCurrency(delta, currencySymbol)}
+                      {delta > 0 ? '+' : ''}{formatCurrency(delta, currencySymbolFor(account.currencyCode))}
                     </Text>
                   )}
                 </View>

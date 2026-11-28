@@ -6,7 +6,7 @@
 
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-const CURRENT_VERSION = 11;
+const CURRENT_VERSION = 12;
 
 interface Migration {
   version: number;
@@ -197,6 +197,39 @@ const migrations: Migration[] = [
         );
         CREATE INDEX IF NOT EXISTS idx_cash_flow_effective ON cash_flows(effective_from, effective_to);
         CREATE INDEX IF NOT EXISTS idx_cash_flow_kind ON cash_flows(kind);
+      `);
+    },
+  },
+  // Version 12: F1 多币种 —— accounts.currency_code + exchange_rates 表
+  //
+  // 只做两种安全迁移：ALTER TABLE ADD COLUMN（PRAGMA 探测幂等）与
+  // CREATE TABLE IF NOT EXISTS。存量账户的 currency_code 由 NOT NULL DEFAULT 'CNY'
+  // 直接回填（决策：默认人民币），不重建 accounts 表。
+  // exchange_rates 只存货币对代码与汇率，不含任何财务数据（SEC-1.1）。
+  {
+    version: 12,
+    description: 'Add accounts.currency_code and exchange_rates table for multi-currency',
+    up: async (db: SQLiteDatabase) => {
+      const columns: { name: string }[] = await db.getAllAsync('PRAGMA table_info(accounts);');
+      const hasCurrencyCode = columns.some((column) => column.name === 'currency_code');
+
+      if (!hasCurrencyCode) {
+        await db.execAsync(`
+          ALTER TABLE accounts ADD COLUMN currency_code TEXT NOT NULL DEFAULT 'CNY';
+        `);
+      }
+
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS exchange_rates (
+          id TEXT PRIMARY KEY NOT NULL,
+          from_currency TEXT NOT NULL,
+          to_currency TEXT NOT NULL,
+          rate REAL NOT NULL,
+          as_of_date TEXT NOT NULL,
+          source TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_exchange_rate_pair_date ON exchange_rates(from_currency, to_currency, as_of_date);
       `);
     },
   },

@@ -328,7 +328,8 @@ describe('ImportService', () => {
     const settings = await SettingsRepository.loadAll();
     expect(settings.appLockEnabled).toBe(true);
     expect(settings.themeColor).toBe('#FF0000');
-    expect(settings.currencySymbol).toBe('€');
+    // 老备份只有 currencySymbol（符号），导入时一次性映射到 ISO 代码
+    expect(settings.baseCurrency).toBe('EUR');
   });
 
   test('importReplace: handles empty/null arrays gracefully', async () => {

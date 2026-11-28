@@ -34,6 +34,7 @@ import { AppBottomSheet } from '@/components/ui/BottomSheet';
 import { Icon } from '@/components/ui/Icon';
 import { ConfirmSheet } from '@/components/ConfirmSheet';
 import { useToast } from '@/hooks/useToast';
+import { CURRENCIES, CURRENCY_ORDER } from '@/types/currencies';
 
 const THEME_COLOR_LABELS: Record<string, string> = { purple: '紫色', blue: '蓝色', green: '绿色', orange: '橙色' };
 const THEME_COLORS = Object.entries(THEME_COLOR_MAP).map(([hex, key]) => ({
@@ -42,7 +43,11 @@ const THEME_COLORS = Object.entries(THEME_COLOR_MAP).map(([hex, key]) => ({
   label: THEME_COLOR_LABELS[key] ?? key,
 }));
 
-const CURRENCY_OPTIONS = ['¥', '$', '€', '£', '₩'];
+// 基准货币候选（ISO 代码），符号与中文名由货币目录派生
+const BASE_CURRENCY_OPTIONS = CURRENCY_ORDER.map(code => ({
+  code,
+  label: `${CURRENCIES[code].symbol} ${CURRENCIES[code].nameZh}`,
+}));
 
 const DARK_MODE_OPTIONS = [
   { key: 'system' as const, label: '跟随系统' },
@@ -260,14 +265,14 @@ export default function SettingsScreen() {
           ))}
         </View>
 
-        <Text style={[styles.subLabel, { color: theme.colors.onSurfaceVariant }]}>货币符号</Text>
+        <Text style={[styles.subLabel, { color: theme.colors.onSurfaceVariant }]}>基准货币</Text>
         <View style={styles.chipRow}>
-          {CURRENCY_OPTIONS.map(sym => (
+          {BASE_CURRENCY_OPTIONS.map(({ code, label }) => (
             <AppChip
-              key={sym}
-              label={sym}
-              selected={settings.currencySymbol === sym}
-              onPress={() => settings.update({ currencySymbol: sym })}
+              key={code}
+              label={label}
+              selected={settings.baseCurrency === code}
+              onPress={() => settings.update({ baseCurrency: code })}
             />
           ))}
         </View>

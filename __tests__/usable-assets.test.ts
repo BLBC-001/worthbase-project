@@ -369,7 +369,7 @@ describe('account liquidity buckets', () => {
   test('未知类型回落 available，不抛错', () => {
     const weird = {
       id: 'x', name: 'x', type: 'banana' as AccountType, icon: null, sortOrder: 0,
-      maturityDate: null, deletedAt: null, createdAt: '', updatedAt: '',
+      currencyCode: 'CNY', maturityDate: null, deletedAt: null, createdAt: '', updatedAt: '',
     };
     expect(classifyAccount(weird, TODAY)).toBe('available');
   });
@@ -731,20 +731,23 @@ describe('migration v11', () => {
              VALUES ('old-1', '老工资卡', 'bank_card', NULL, 0, NULL, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');`);
   }
 
-  test('v10 → v11：加列、建表、老数据无损', async () => {
+  test('v10 → v12：加列、建表、老数据无损', async () => {
     const SQL = await initSqlJs();
     const raw = new SQL.Database();
     makeV10Database(raw);
 
     await runMigrations(adapter(raw));
 
-    expect(await getDbVersion(adapter(raw))).toBe(11);
+    expect(await getDbVersion(adapter(raw))).toBe(12);
 
-    const accounts = raw.exec('SELECT id, name, maturity_date FROM accounts;');
-    expect(accounts[0].values).toEqual([['old-1', '老工资卡', null]]);
+    const accounts = raw.exec('SELECT id, name, maturity_date, currency_code FROM accounts;');
+    expect(accounts[0].values).toEqual([['old-1', '老工资卡', null, 'CNY']]);
 
     const cashFlows = raw.exec('SELECT COUNT(*) FROM cash_flows;');
     expect(cashFlows[0].values[0][0]).toBe(0);
+
+    const exchangeRates = raw.exec('SELECT COUNT(*) FROM exchange_rates;');
+    expect(exchangeRates[0].values[0][0]).toBe(0);
 
     raw.close();
   });
@@ -758,9 +761,10 @@ describe('migration v11', () => {
     await runMigrations(adapter(raw)); // 第二次应被 currentVersion >= CURRENT_VERSION 短路
     await runMigrations(adapter(raw));
 
-    expect(await getDbVersion(adapter(raw))).toBe(11);
+    expect(await getDbVersion(adapter(raw))).toBe(12);
     expect(raw.exec('SELECT COUNT(*) FROM accounts;')[0].values[0][0]).toBe(1);
     expect(raw.exec('SELECT COUNT(*) FROM cash_flows;')[0].values[0][0]).toBe(0);
+    expect(raw.exec('SELECT COUNT(*) FROM exchange_rates;')[0].values[0][0]).toBe(0);
 
     raw.close();
   });
@@ -773,18 +777,33 @@ describe('migration v11', () => {
     raw.run(`ALTER TABLE accounts ADD COLUMN maturity_date TEXT;`);
 
     await expect(runMigrations(adapter(raw))).resolves.not.toThrow();
-    expect(await getDbVersion(adapter(raw))).toBe(11);
+    expect(await getDbVersion(adapter(raw))).toBe(12);
 
     raw.close();
   });
 
-  test('全新库（CREATE_TABLES_SQL）已经是 v11 形状', async () => {
+  test('v12 migration 自身可重入（currency_code 已存在时不再 ALTER）', async () => {
+    const SQL = await initSqlJs();
+    const raw = new SQL.Database();
+    makeV10Database(raw);
+    // 模拟 v12 跑了一半：currency_code 列已加上，但 db_version 还没记到 12
+    raw.run(`ALTER TABLE accounts ADD COLUMN currency_code TEXT NOT NULL DEFAULT 'CNY';`);
+
+    await expect(runMigrations(adapter(raw))).resolves.not.toThrow();
+    expect(await getDbVersion(adapter(raw))).toBe(12);
+    expect(raw.exec('SELECT COUNT(*) FROM exchange_rates;')[0].values[0][0]).toBe(0);
+
+    raw.close();
+  });
+
+  test('全新库（CREATE_TABLES_SQL）已经是 v12 形状', async () => {
     // initMockDatabase 跑的就是 schema.ts —— 新装用户不经过 migration
     const db = getMockDb();
     const account = await AccountRepository.create({
       name: '新账户', type: AccountType.BANK_CARD, icon: null, sortOrder: 0, maturityDate: '2027-06-30',
     });
     expect(account.maturityDate).toBe('2027-06-30');
+    expect(account.currencyCode).toBe('CNY');
 
     await CashFlowRepository.create({
       kind: CashFlowKind.EXPENSE, name: '房租', amount: 4500,
@@ -796,5 +815,10 @@ describe('migration v11', () => {
       `SELECT name FROM sqlite_master WHERE type='table' AND name='cash_flows';`
     );
     expect(row?.name).toBe('cash_flows');
+
+    const fxRow = await db.getFirstAsync<{ name: string }>(
+      `SELECT name FROM sqlite_master WHERE type='table' AND name='exchange_rates';`
+    );
+    expect(fxRow?.name).toBe('exchange_rates');
   });
 });

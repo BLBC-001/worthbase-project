@@ -1,8 +1,7 @@
 /// <reference types="jest" />
 
 /**
- * WorthBase (家底) - Allocation Calculator Tests
- * 覆盖：分类聚合、占比合计 100%、未估值排除、零总值、脏数据、行构建规则。
+ * 资产占比计算的测试
  */
 
 import {
@@ -40,7 +39,7 @@ function makeAsset(overrides: Partial<Asset> = {}): Asset {
   };
 }
 
-function row(
+function r(
   assetId: string,
   category: AssetCategory | string | null,
   value: number | null,
@@ -49,7 +48,7 @@ function row(
   return { assetId, category, value, monthlyCost };
 }
 
-function makeMonthlyCost(monthlyTotal: number): HoldingCostResult {
+function costResult(monthlyTotal: number): HoldingCostResult {
   return {
     monthlyAmortization: monthlyTotal,
     monthlyRecurring: 0,
@@ -61,12 +60,12 @@ function makeMonthlyCost(monthlyTotal: number): HoldingCostResult {
   };
 }
 
-describe('computeAllocation - 分类聚合', () => {
-  test('同一分类的资产合并，并按价值降序排列', () => {
+describe('按分类聚合', () => {
+  test('同一类的资产合并，按价值从大到小排', () => {
     const result = computeAllocation([
-      row('a1', AssetCategory.VEHICLE, 100000, 1000),
-      row('a2', AssetCategory.ELECTRONICS, 5000, 200),
-      row('a3', AssetCategory.VEHICLE, 50000, 500),
+      r('a1', AssetCategory.VEHICLE, 100000, 1000),
+      r('a2', AssetCategory.ELECTRONICS, 5000, 200),
+      r('a3', AssetCategory.VEHICLE, 50000, 500),
     ]);
 
     expect(result.byCategory).toHaveLength(2);
@@ -80,41 +79,41 @@ describe('computeAllocation - 分类聚合', () => {
     expect(result.totalMonthlyCost).toBe(1700);
   });
 
-  test('占比合计恰好 100.0（三个除不尽的分类）', () => {
+  test('三个分类各占三分之一，百分比加起来要正好 100', () => {
     const result = computeAllocation([
-      row('a1', AssetCategory.VEHICLE, 1),
-      row('a2', AssetCategory.HOME, 1),
-      row('a3', AssetCategory.LUXURY, 1),
+      r('a1', AssetCategory.VEHICLE, 1),
+      r('a2', AssetCategory.HOME, 1),
+      r('a3', AssetCategory.LUXURY, 1),
     ]);
 
     const sum = result.byCategory.reduce((total, c) => total + c.valueShare, 0);
     expect(sum).toBeCloseTo(100, 5);
-    // 33.3 × 3 = 99.9，舍入误差补给占比最大（并列时排在最前）的一类
+    // 33.3 × 3 只有 99.9，差的那 0.1 补给排在最前的
     expect(result.byCategory[0].valueShare).toBe(33.4);
     expect(result.byCategory[1].valueShare).toBe(33.3);
     expect(result.byCategory[2].valueShare).toBe(33.3);
   });
 
-  test('单个分类独占 100.0%', () => {
-    const result = computeAllocation([row('a1', AssetCategory.HOME, 250000, 800)]);
+  test('只有一个分类就是 100%', () => {
+    const result = computeAllocation([r('a1', AssetCategory.HOME, 250000, 800)]);
     expect(result.byCategory).toHaveLength(1);
     expect(result.byCategory[0].valueShare).toBe(100);
     expect(result.byCategory[0].costShare).toBe(100);
     expect(result.sharesAvailable).toBe(true);
   });
 
-  test('占比保留一位小数', () => {
+  test('占比只保留一位小数', () => {
     const result = computeAllocation([
-      row('a1', AssetCategory.VEHICLE, 30000),
-      row('a2', AssetCategory.HOME, 70000),
+      r('a1', AssetCategory.VEHICLE, 30000),
+      r('a2', AssetCategory.HOME, 70000),
     ]);
     expect(result.byCategory[0].valueShare).toBe(70);
     expect(result.byCategory[1].valueShare).toBe(30);
   });
 });
 
-describe('computeAllocation - 异常与边界', () => {
-  test('空输入返回空结果，不抛异常', () => {
+describe('边界情况', () => {
+  test('传空数组进去，返回空结果不报错', () => {
     const result = computeAllocation([]);
     expect(result.byCategory).toHaveLength(0);
     expect(result.totalValue).toBe(0);
@@ -125,15 +124,15 @@ describe('computeAllocation - 异常与边界', () => {
     expect(result.excludedCount).toBe(0);
   });
 
-  test('总值为 0 时不给价值占比，但成本占比仍可用', () => {
+  test('总值为 0 时不算价值占比，成本占比照常', () => {
     const result = computeAllocation([
-      row('a1', AssetCategory.VEHICLE, null, 1200),
-      row('a2', AssetCategory.HOME, 0, 300),
+      r('a1', AssetCategory.VEHICLE, null, 1200),
+      r('a2', AssetCategory.HOME, 0, 300),
     ]);
 
     expect(result.totalValue).toBe(0);
     expect(result.sharesAvailable).toBe(false);
-    expect(result.byCategory).toHaveLength(1); // 估值为 0 但有成本 → 仍在成本视图里
+    expect(result.byCategory).toHaveLength(1); // 估值 0 但有成本，成本视图里还在
     expect(result.byCategory[0].valueShare).toBe(0);
     expect(result.costSharesAvailable).toBe(true);
     expect(result.byCategory[0].costShare).toBe(100);
@@ -141,26 +140,25 @@ describe('computeAllocation - 异常与边界', () => {
     expect(result.excludedMonthlyCost).toBe(1200);
   });
 
-  test('无估值的资产被排除，但计数与月成本单独返回', () => {
+  test('没估值的资产踢出图表，但数量和成本要报出来', () => {
     const result = computeAllocation([
-      row('a1', AssetCategory.VEHICLE, 200000, 2000),
-      row('a2', AssetCategory.HOME, null, 1500),
-      row('a3', AssetCategory.LUXURY, null, 300),
+      r('a1', AssetCategory.VEHICLE, 200000, 2000),
+      r('a2', AssetCategory.HOME, null, 1500),
+      r('a3', AssetCategory.LUXURY, null, 300),
     ]);
 
     expect(result.byCategory).toHaveLength(1);
     expect(result.byCategory[0].value).toBe(200000);
     expect(result.excludedCount).toBe(2);
     expect(result.excludedMonthlyCost).toBe(1800);
-    // 被排除的成本不能混进展示口径
     expect(result.totalMonthlyCost).toBe(2000);
   });
 
-  test('未知或缺失分类归入「其他」，价值不被丢弃', () => {
+  test('分类缺失或者乱填，一律算「其他」', () => {
     const result = computeAllocation([
-      row('a1', null, 1000),
-      row('a2', 'unknown_category', 2000),
-      row('a3', AssetCategory.HOME, 7000),
+      r('a1', null, 1000),
+      r('a2', 'unknown_category', 2000),
+      r('a3', AssetCategory.HOME, 7000),
     ]);
 
     const other = result.byCategory.find((c) => c.category === AssetCategory.OTHER);
@@ -170,10 +168,10 @@ describe('computeAllocation - 异常与边界', () => {
     expect(result.totalValue).toBe(10000);
   });
 
-  test('脏数据（负价值、NaN 成本）按未估值/0 处理，不污染占比', () => {
+  test('负成本、NaN 这种脏数据不能污染占比', () => {
     const result = computeAllocation([
-      row('a1', AssetCategory.VEHICLE, 10000, 500),
-      row('a2', AssetCategory.HOME, -5000, Number.NaN),
+      r('a1', AssetCategory.VEHICLE, 10000, 500),
+      r('a2', AssetCategory.HOME, -5000, Number.NaN),
     ]);
 
     expect(result.totalValue).toBe(10000);
@@ -182,25 +180,25 @@ describe('computeAllocation - 异常与边界', () => {
     expect(result.excludedMonthlyCost).toBe(0);
   });
 
-  test('topCostCategory 取月成本最高的分类，与价值排序无关', () => {
+  test('最烧钱的分类看月成本，不看价值', () => {
     const result = computeAllocation([
-      row('a1', AssetCategory.VEHICLE, 300000, 500),
-      row('a2', AssetCategory.HOME, 100000, 3000),
+      r('a1', AssetCategory.VEHICLE, 300000, 500),
+      r('a2', AssetCategory.HOME, 100000, 3000),
     ]);
 
-    expect(result.byCategory[0].category).toBe(AssetCategory.VEHICLE); // 价值最高
-    expect(result.topCostCategory).toBe(AssetCategory.HOME); // 成本最高
+    expect(result.byCategory[0].category).toBe(AssetCategory.VEHICLE);
+    expect(result.topCostCategory).toBe(AssetCategory.HOME);
   });
 
-  test('无任何成本时不给出最烧钱分类', () => {
-    const result = computeAllocation([row('a1', AssetCategory.VEHICLE, 10000, 0)]);
+  test('一点成本都没有时，不给最烧钱分类', () => {
+    const result = computeAllocation([r('a1', AssetCategory.VEHICLE, 10000, 0)]);
     expect(result.costSharesAvailable).toBe(false);
     expect(result.topCostCategory).toBeNull();
   });
 });
 
-describe('buildAllocationRows - 行构建规则', () => {
-  test('只保留 ACTIVE 资产，退役与已售不进占比', () => {
+describe('从资产列表构建计算行', () => {
+  test('退役和已售的资产不算进占比', () => {
     const assets = [
       makeAsset({ id: 'active' }),
       makeAsset({ id: 'retired', status: AssetStatus.RETIRED }),
@@ -208,10 +206,10 @@ describe('buildAllocationRows - 行构建规则', () => {
     ];
 
     const rows = buildAllocationRows(assets, new Map(), new Map());
-    expect(rows.map((r) => r.assetId)).toEqual(['active']);
+    expect(rows.map((x) => x.assetId)).toEqual(['active']);
   });
 
-  test('未开启估值追踪的资产 value 为 null（未估值）', () => {
+  test('没开估值追踪的资产当作没估值', () => {
     const assets = [makeAsset({ id: 'a1', valuationTracking: false, currentValuation: 5000 })];
     const rows = buildAllocationRows(assets, new Map([['a1', 8000]]), new Map());
 
@@ -219,7 +217,7 @@ describe('buildAllocationRows - 行构建规则', () => {
     expect(rows[0].value).toBeNull();
   });
 
-  test('估值优先取最新快照，其次 currentValuation，都没有则未估值', () => {
+  test('估值优先用最新快照，没有再退回 currentValuation', () => {
     const assets = [
       makeAsset({ id: 'withHistory', currentValuation: 6000 }),
       makeAsset({ id: 'onlyCurrent', currentValuation: 4000 }),
@@ -233,11 +231,11 @@ describe('buildAllocationRows - 行构建规则', () => {
     expect(rows[2].value).toBeNull();
   });
 
-  test('月成本同时接受纯数字和 HoldingCostResult 两种映射', () => {
+  test('月成本两种入参都认：纯数字和 HoldingCostResult', () => {
     const assets = [makeAsset({ id: 'a1' }), makeAsset({ id: 'a2' })];
     const costs = new Map<string, number | HoldingCostResult>([
       ['a1', 300],
-      ['a2', makeMonthlyCost(1200)],
+      ['a2', costResult(1200)],
     ]);
 
     const rows = buildAllocationRows(assets, new Map(), costs);
@@ -245,7 +243,7 @@ describe('buildAllocationRows - 行构建规则', () => {
     expect(rows[1].monthlyCost).toBe(1200);
   });
 
-  test('整条链路：构建行 → 聚合，口径与总览页一致', () => {
+  test('整条链路跑一遍，结果和总览页口径一致', () => {
     const assets = [
       makeAsset({ id: 'a1', category: AssetCategory.VEHICLE, currentValuation: 200000 }),
       makeAsset({

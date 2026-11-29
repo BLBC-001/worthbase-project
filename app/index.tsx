@@ -478,6 +478,20 @@ export default function DashboardScreen() {
         )}
       </AppCard>
 
+      {/* ── 资产占比入口 ── */}
+      <AppCard style={styles.section} onPress={() => router.push('/allocation')}>
+        <View style={styles.entryRow}>
+          <Icon name="PieChart" size={24} color="primary" />
+          <View style={styles.entryMain}>
+            <Text style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>资产占比</Text>
+            <Text style={[styles.entrySub, { color: theme.colors.onSurfaceVariant }]}>
+              钱都压在哪儿了？按分类看价值与月成本
+            </Text>
+          </View>
+          <Text style={[styles.entryArrow, { color: theme.colors.primary }]}>查看 →</Text>
+        </View>
+      </AppCard>
+
       {/* ── Holding Cost Summary ── */}
       <AppCard style={styles.section}>
         <Text style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
@@ -744,6 +758,11 @@ const styles = StyleSheet.create({
   section: { marginHorizontal: spacing.md, marginBottom: spacing.md },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
+  // 资产占比入口
+  entryRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  entryMain: { flex: 1 },
+  entrySub: { fontSize: 12, marginTop: 2 },
+  entryArrow: { fontSize: 14 },
   // Category breakdown
   catRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm, gap: spacing.sm },
   catLabel: { fontSize: 13, width: 52 },

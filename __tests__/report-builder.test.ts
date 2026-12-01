@@ -4,7 +4,13 @@
  * 月报 / 年报汇总的测试
  */
 
-import { buildMovers, buildPeriodReport, getPeriodRange } from '@/engine/ReportBuilder';
+import {
+  buildMovers,
+  buildPeriodReport,
+  buildValuationsAsOf,
+  getPeriodRange,
+  shiftPeriod,
+} from '@/engine/ReportBuilder';
 import type { ReportInput } from '@/engine/ReportBuilder';
 import { AssetCategory } from '@/types/enums';
 
@@ -212,5 +218,67 @@ describe('报告里的占比表', () => {
 
     const report = buildPeriodReport(input({ allocation }));
     expect(report.allocation).toEqual(allocation);
+  });
+});
+
+describe('期间翻页', () => {
+  test('往前翻一个月', () => {
+    expect(shiftPeriod({ kind: 'month', year: 2026, month: 5 }, -1)).toEqual({
+      kind: 'month',
+      year: 2026,
+      month: 4,
+    });
+  });
+
+  test('1 月往前翻要退到上一年 12 月', () => {
+    expect(shiftPeriod({ kind: 'month', year: 2026, month: 1 }, -1)).toEqual({
+      kind: 'month',
+      year: 2025,
+      month: 12,
+    });
+  });
+
+  test('12 月往后翻要进到下一年 1 月', () => {
+    expect(shiftPeriod({ kind: 'month', year: 2026, month: 12 }, 1)).toEqual({
+      kind: 'month',
+      year: 2027,
+      month: 1,
+    });
+  });
+
+  test('年报就是年份加减', () => {
+    expect(shiftPeriod({ kind: 'year', year: 2026 }, -1)).toEqual({ kind: 'year', year: 2025 });
+  });
+});
+
+describe('期末时点的资产估值', () => {
+  const assets = [
+    { id: 'a1', purchasePrice: 5000, valuationTracking: true },
+    { id: 'a2', purchasePrice: 2000, valuationTracking: true },
+    { id: 'a3', purchasePrice: 900, valuationTracking: false },
+  ];
+  const histories = new Map([
+    [
+      'a1',
+      [
+        { recordedDate: '2026-04-01', valuation: 6000 },
+        { recordedDate: '2026-06-10', valuation: 7500 }, // 期末之后，不能拿来用
+      ],
+    ],
+  ]);
+
+  test('取期末之前的最近一条，没记录的回落到购入价', () => {
+    const values = buildValuationsAsOf(assets, histories, '2026-05-31');
+    expect(values.get('a1')).toBe(6000);
+    expect(values.get('a2')).toBe(2000);
+  });
+
+  test('不追踪估值的资产不参与', () => {
+    const values = buildValuationsAsOf(assets, histories, '2026-05-31');
+    expect(values.has('a3')).toBe(false);
+  });
+
+  test('期末正好在记录当天也算', () => {
+    expect(buildValuationsAsOf(assets, histories, '2026-06-10').get('a1')).toBe(7500);
   });
 });

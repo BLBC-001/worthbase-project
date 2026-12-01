@@ -57,7 +57,7 @@ export default function AllocationScreen() {
     return (
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
         <EmptyState
-          icon="PieChart"
+          icon="ChartPie"
           title="还没有能算占比的资产"
           description="先去资产页添加资产，并给它们记一次估值"
           actionLabel="去资产页"

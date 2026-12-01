@@ -172,4 +172,37 @@ export function buildMovers(
   return movers;
 }
 
-export const ReportBuilder = { buildPeriodReport, buildMovers, getPeriodRange };
+/** 前后翻一期：月报按月进位（跨年自动进位），年报按年加减 */
+export function shiftPeriod(period: ReportPeriod, delta: number): ReportPeriod {
+  if (period.kind === 'year') {
+    return { kind: 'year', year: period.year + delta };
+  }
+  const index = period.year * 12 + ((period.month ?? 1) - 1) + delta;
+  const year = Math.floor(index / 12);
+  const month = (((index % 12) + 12) % 12) + 1;
+  return { kind: 'month', year, month };
+}
+
+/** 某个日期时点各资产的估值，没记录的回落到购入价，和趋势序列一个口径 */
+export function buildValuationsAsOf(
+  assets: { id: string; purchasePrice: number; valuationTracking: boolean }[],
+  histories: Map<string, { recordedDate: string; valuation: number }[]>,
+  date: string
+): Map<string, number> {
+  const values = new Map<string, number>();
+  for (const asset of assets) {
+    if (!asset.valuationTracking) continue;
+    const history = histories.get(asset.id) ?? [];
+    let latest: number | null = null;
+    for (let i = history.length - 1; i >= 0; i--) {
+      if (history[i].recordedDate <= date) {
+        latest = history[i].valuation;
+        break;
+      }
+    }
+    values.set(asset.id, latest ?? asset.purchasePrice);
+  }
+  return values;
+}
+
+export const ReportBuilder = { buildPeriodReport, buildMovers, getPeriodRange, shiftPeriod, buildValuationsAsOf };

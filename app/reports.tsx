@@ -24,10 +24,14 @@ import {
   shiftPeriod,
 } from '@/engine/ReportBuilder';
 import type { PeriodReport, ReportPeriod } from '@/engine/ReportBuilder';
+import { exportReport } from '@/services/report-export-service';
+import type { ReportFormat } from '@/services/report-export-service';
 import { AssetCategoryLabels, AssetStatus } from '@/types/enums';
 import type { ValuationHistory } from '@/types/models';
+import { useToast } from '@/hooks/useToast';
 import { ASSET_CATEGORY_ICONS } from '@/theme/icons';
 import { AppCard } from '@/components/ui/Card';
+import { AppButton } from '@/components/ui/Button';
 import { AppChip } from '@/components/ui/Chip';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Icon } from '@/components/ui/Icon';
@@ -45,8 +49,10 @@ function currentPeriod(kind: ReportKind): ReportPeriod {
 export default function ReportsScreen() {
   const theme = useAppTheme();
   const { currencySymbol } = useSettingsStore();
+  const toast = useToast();
   const [period, setPeriod] = useState<ReportPeriod>(currentPeriod('month'));
   const [report, setReport] = useState<PeriodReport | null>(null);
+  const [exporting, setExporting] = useState<ReportFormat | null>(null);
 
   const load = useCallback(async (p: ReportPeriod) => {
     const accounts = await AccountRepository.getAll();
@@ -95,6 +101,22 @@ export default function ReportsScreen() {
   );
 
   const switchKind = (kind: ReportKind) => setPeriod(currentPeriod(kind));
+
+  const handleExport = async (format: ReportFormat) => {
+    if (!report) return;
+    setExporting(format);
+    try {
+      await exportReport(report, format, currencySymbol);
+      toast.show(
+        format === 'csv' ? 'CSV 已导出，可用 Excel 打开' : 'HTML 报告已导出，浏览器里打印就能存成 PDF',
+        'success'
+      );
+    } catch (err) {
+      toast.show(`导出失败：${(err as Error).message}`, 'error');
+    } finally {
+      setExporting(null);
+    }
+  };
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -259,6 +281,30 @@ export default function ReportsScreen() {
               ))}
             </AppCard>
           )}
+
+          <View style={styles.exportRow}>
+            <AppButton
+              title="导出 CSV"
+              variant="secondary"
+              icon="FileSpreadsheet"
+              onPress={() => handleExport('csv')}
+              loading={exporting === 'csv'}
+              disabled={exporting !== null}
+              style={styles.exportBtn}
+            />
+            <AppButton
+              title="导出 HTML 报告"
+              variant="secondary"
+              icon="FileText"
+              onPress={() => handleExport('html')}
+              loading={exporting === 'html'}
+              disabled={exporting !== null}
+              style={styles.exportBtn}
+            />
+          </View>
+          <Text style={[styles.footnote, { color: theme.colors.tertiary }]}>
+            HTML 报告可在浏览器里打印成 PDF；CSV 用 Excel 打开。
+          </Text>
         </>
       )}
     </ScrollView>
@@ -304,4 +350,18 @@ const styles = StyleSheet.create({
   rowLabelFlex: { flex: 1, fontSize: 14, fontWeight: '500' },
   rowShare: { fontSize: 14, fontWeight: '700' },
   rowAmount: { fontSize: 13 },
+  exportRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginHorizontal: spacing.md,
+    marginTop: spacing.xs,
+  },
+  exportBtn: { flex: 1 },
+  footnote: {
+    fontSize: 11,
+    marginHorizontal: spacing.md,
+    marginTop: spacing.sm,
+    marginBottom: spacing.lg,
+    lineHeight: 16,
+  },
 });

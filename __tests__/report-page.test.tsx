@@ -45,6 +45,14 @@ jest.mock('@/stores/settings-store', () => ({
   useSettingsStore: () => ({ currencySymbol: '¥' }),
 }));
 
+jest.mock('@/hooks/useToast', () => ({
+  useToast: () => ({ show: jest.fn(), hide: jest.fn(), state: {} }),
+}));
+
+jest.mock('@/services/report-export-service', () => ({
+  exportReport: jest.fn(async () => '/docs/report.csv'),
+}));
+
 const getAll = AccountRepository.getAll as jest.Mock;
 const getByStatus = AssetRepository.getByStatus as jest.Mock;
 const getDates = BalanceSnapshotRepository.getAllSnapshotDates as jest.Mock;

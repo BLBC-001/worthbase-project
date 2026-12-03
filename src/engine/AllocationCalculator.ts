@@ -36,7 +36,8 @@ export interface AllocationResult {
 
 const CATEGORIES = new Set<string>(Object.values(AssetCategory));
 
-function toCategory(raw: AllocationAssetRow['category']): AssetCategory {
+/** 不在 8 个分类里的老数据一律归到「其他」，别让它们从图里消失 */
+export function normalizeCategory(raw: AllocationAssetRow['category']): AssetCategory {
   return raw && CATEGORIES.has(raw) ? (raw as AssetCategory) : AssetCategory.OTHER;
 }
 
@@ -54,7 +55,7 @@ export function computeAllocation(rows: AllocationAssetRow[]): AllocationResult 
   let excludedMonthlyCost = 0;
 
   for (const row of rows) {
-    const category = toCategory(row.category);
+    const category = normalizeCategory(row.category);
     const cost = toCost(row.monthlyCost);
     // 估值为 0 是合法的（东西在，只是不值钱），只有 null / 负数 / NaN 才算没估值
     const value = row.value != null && Number.isFinite(row.value) && row.value >= 0 ? row.value : null;
@@ -140,4 +141,4 @@ export function buildAllocationRows(
     });
 }
 
-export const AllocationCalculator = { computeAllocation, buildAllocationRows };
+export const AllocationCalculator = { computeAllocation, buildAllocationRows, normalizeCategory };

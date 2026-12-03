@@ -14,21 +14,32 @@ import { HoldingCostCalculator } from '@/engine/HoldingCostCalculator';
 import { AssetRepository } from '@/db/asset-repository';
 import { ValuationRepository } from '@/db/valuation-repository';
 import { ASSET_CATEGORY_ICONS } from '@/theme/icons';
-import { AssetCategoryLabels } from '@/types/enums';
+import { AssetCategory, AssetCategoryLabels } from '@/types/enums';
 import { AllocationChart } from '@/components/AllocationChart';
 import { AppCard } from '@/components/ui/Card';
+import { AppBottomSheet } from '@/components/ui/BottomSheet';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Icon } from '@/components/ui/Icon';
 import { spacing, radius } from '@/theme/tokens';
 
 type Mode = 'value' | 'cost';
 
+/** 点开某个分类时列的单项资产 */
+interface AssetDetail {
+  assetId: string;
+  name: string;
+  value: number;
+  monthlyCost: number;
+}
+
 export default function AllocationScreen() {
   const theme = useAppTheme();
   const router = useRouter();
   const { currencySymbol } = useSettingsStore();
   const [result, setResult] = useState<AllocationResult | null>(null);
+  const [details, setDetails] = useState<Partial<Record<AssetCategory, AssetDetail[]>>>({});
   const [mode, setMode] = useState<Mode>('value');
+  const [opened, setOpened] = useState<AssetCategory | null>(null);
 
   const load = useCallback(async () => {
     const assets = await AssetRepository.getAll();
@@ -38,6 +49,26 @@ export default function AllocationScreen() {
     ]);
     const rows = AllocationCalculator.buildAllocationRows(assets, valuations, costs);
     setResult(AllocationCalculator.computeAllocation(rows));
+
+    // 明细只收进图的那批资产，和图里的数字对得上
+    const nameById = new Map(assets.map((asset) => [asset.id, asset.name]));
+    const grouped: Partial<Record<AssetCategory, AssetDetail[]>> = {};
+    for (const row of rows) {
+      if (row.value === null) continue;
+      const category = AllocationCalculator.normalizeCategory(row.category);
+      const list = grouped[category] ?? [];
+      list.push({
+        assetId: row.assetId,
+        name: nameById.get(row.assetId) ?? '未命名资产',
+        value: row.value,
+        monthlyCost: row.monthlyCost,
+      });
+      grouped[category] = list;
+    }
+    for (const list of Object.values(grouped)) {
+      list?.sort((a, b) => b.value - a.value);
+    }
+    setDetails(grouped);
   }, []);
 
   // 在别的地方改了资产或估值，回到这页要重新算
@@ -133,8 +164,10 @@ export default function AllocationScreen() {
           const isTopCost = !isValue && result.topCostCategory === row.category;
 
           return (
-            <View
+            <TouchableOpacity
               key={row.category}
+              testID={`alloc-row-${row.category}`}
+              onPress={() => setOpened(row.category)}
               style={[
                 styles.row,
                 index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.outline },
@@ -167,7 +200,8 @@ export default function AllocationScreen() {
                   {isValue ? '' : '/月'}
                 </Text>
               </View>
-            </View>
+              <Icon name="ChevronRight" size={16} color="tertiary" />
+            </TouchableOpacity>
           );
         })}
       </AppCard>
@@ -185,6 +219,77 @@ export default function AllocationScreen() {
           </Text>
         </View>
       )}
+      {/* 点开某个分类，看这一类的具体资产 */}
+      <AppBottomSheet
+        visible={opened !== null}
+        onClose={() => setOpened(null)}
+        snapPoints={['55%', '90%']}
+      >
+        {opened !== null && (
+          <View>
+            <View
+              style={[
+                styles.sheetHeader,
+                { borderBottomColor: theme.colors.outline },
+              ]}
+            >
+              <Icon
+                name={ASSET_CATEGORY_ICONS[opened] ?? 'Package'}
+                size={22}
+                color="primary"
+              />
+              <Text style={[styles.sheetTitle, { color: theme.colors.onSurface }]}>
+                {AssetCategoryLabels[opened] ?? '其他'}
+              </Text>
+              <Text style={[styles.sheetCount, { color: theme.colors.onSurfaceVariant }]}>
+                {(details[opened] ?? []).length} 项
+              </Text>
+            </View>
+
+            {(details[opened] ?? []).map((item, index) => (
+              <View
+                key={item.assetId}
+                style={[
+                  styles.row,
+                  index > 0 && {
+                    borderTopWidth: StyleSheet.hairlineWidth,
+                    borderTopColor: theme.colors.outline,
+                  },
+                ]}
+              >
+                <View style={styles.rowMain}>
+                  <Text style={[styles.rowLabel, { color: theme.colors.onSurface }]}>{item.name}</Text>
+                  <Text style={[styles.rowHint, { color: theme.colors.tertiary }]}>
+                    {formatCurrency(item.monthlyCost, currencySymbol)}/月
+                  </Text>
+                </View>
+                <Text style={[styles.rowAmount, { color: theme.colors.onSurface }]}>
+                  {formatCurrency(item.value, currencySymbol)}
+                </Text>
+                <Text style={[styles.sheetShare, { color: theme.colors.primary }]}>
+                  {isValue
+                    ? ((item.value / Math.max(result.totalValue, 1)) * 100).toFixed(1)
+                    : ((item.monthlyCost / Math.max(result.totalMonthlyCost, 1)) * 100).toFixed(1)}
+                  %
+                </Text>
+              </View>
+            ))}
+
+            <View style={[styles.sheetTotal, { borderTopColor: theme.colors.outline }]}>
+              <Text style={[styles.kvLabel, { color: theme.colors.onSurfaceVariant }]}>合计</Text>
+              <Text style={[styles.kvValue, { color: theme.colors.onSurface }]}>
+                {formatCurrency(
+                  (details[opened] ?? []).reduce((sum, item) => sum + item.value, 0),
+                  currencySymbol
+                )}
+              </Text>
+            </View>
+            <Text style={[styles.sheetHint, { color: theme.colors.tertiary }]}>
+              占比按当前选中的{isValue ? '价值' : '成本'}口径计算。
+            </Text>
+          </View>
+        )}
+      </AppBottomSheet>
     </ScrollView>
   );
 }
@@ -230,4 +335,25 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   noteText: { flex: 1, fontSize: 12, lineHeight: 18 },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingBottom: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginBottom: spacing.xs,
+  },
+  sheetTitle: { flex: 1, fontSize: 17, fontWeight: '700' },
+  sheetCount: { fontSize: 12 },
+  sheetShare: { fontSize: 13, fontWeight: '600', width: 58, textAlign: 'right' },
+  sheetTotal: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  kvLabel: { fontSize: 13 },
+  kvValue: { fontSize: 15, fontWeight: '700' },
+  sheetHint: { fontSize: 11, marginTop: spacing.sm, lineHeight: 16 },
 });

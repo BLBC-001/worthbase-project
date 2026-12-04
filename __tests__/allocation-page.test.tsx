@@ -56,6 +56,8 @@ const assets = [
   asset('a1', '本田雅阁', AssetCategory.VEHICLE),
   asset('a2', '小牛电动车', AssetCategory.VEHICLE),
   asset('a3', '索尼相机', AssetCategory.ELECTRONICS),
+  // 没登记估值的老物件：不进图，但月成本是真花出去的
+  { ...asset('a4', '旧手机', AssetCategory.ELECTRONICS), valuationTracking: false },
 ];
 
 const valuations = new Map([
@@ -68,6 +70,7 @@ const costs = new Map([
   ['a1', 1200],
   ['a2', 100],
   ['a3', 30],
+  ['a4', 200],
 ]);
 
 async function renderScreen(): Promise<ReactTestRenderer> {
@@ -134,5 +137,29 @@ describe('占比页的分类明细', () => {
     const json = JSON.stringify(tree.toJSON());
     expect(json).toContain('索尼相机');
     expect(json).not.toContain('本田雅阁');
+  });
+
+  test('切到成本视图，总额把没估值的也算进去', async () => {
+    const tree = await renderScreen();
+    const buttons = tree.root.findAll(
+      (node) => node.props?.testID === 'mode-cost' && typeof node.props.onPress === 'function'
+    );
+    act(() => {
+      buttons[0].props.onPress();
+    });
+
+    const json = JSON.stringify(tree.toJSON());
+    // 图里是 1330（1200+100+30），加上旧手机 200 就是 1530
+    expect(json).toContain('1,530.00');
+    expect(json).toContain('来自未估值资产');
+  });
+
+  test('没估值的资产不会混进分类明细', async () => {
+    const tree = await renderScreen();
+    pressRow(tree, AssetCategory.ELECTRONICS);
+
+    const json = JSON.stringify(tree.toJSON());
+    expect(json).toContain('索尼相机');
+    expect(json).not.toContain('旧手机');
   });
 });

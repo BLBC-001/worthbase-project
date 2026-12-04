@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View, ActivityIndicator } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useAppTheme, formatCurrency } from '@/utils/format';
 import { useSettingsStore } from '@/stores/settings-store';
@@ -87,8 +87,8 @@ export default function ReportsScreen() {
         period: p,
         trendPoints,
         allocation: allocation.byCategory,
-        // 没估值的资产占比里剔掉了，但它们的持有成本还是真花出去的，得一起算
-        monthlyHoldingCost: allocation.totalMonthlyCost + allocation.excludedMonthlyCost,
+        // 和占比页用同一个总额，别让两个页面报出两个数
+        monthlyHoldingCost: allocation.grandMonthlyCost,
         movers: buildMovers(assets, histories, range.startDate, range.endDate),
       })
     );
@@ -144,7 +144,10 @@ export default function ReportsScreen() {
       </View>
 
       {!report ? (
-        <View style={styles.loadingBox} />
+        <View style={styles.loadingBox}>
+          <ActivityIndicator size="large" color={theme.colors.primary} />
+          <Text style={[styles.loadingText, { color: theme.colors.onSurfaceVariant }]}>正在生成报告…</Text>
+        </View>
       ) : !report.hasData ? (
         <EmptyState
           icon="ChartBar"
@@ -325,7 +328,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   periodLabel: { fontSize: 16, fontWeight: '600' },
-  loadingBox: { height: 200 },
+  loadingBox: { height: 200, alignItems: 'center', justifyContent: 'center' },
+  loadingText: { marginTop: 12, fontSize: 13 },
   section: { marginHorizontal: spacing.md, marginBottom: spacing.sm },
   sectionTitle: { fontSize: 16, fontWeight: '700', marginBottom: spacing.xs },
   bigNumber: { fontSize: 30, fontWeight: '700' },

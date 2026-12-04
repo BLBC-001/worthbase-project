@@ -27,6 +27,8 @@ export interface AllocationResult {
   byCategory: CategoryAllocation[];
   totalValue: number;
   totalMonthlyCost: number;
+  /** 全部使用中资产的月成本，含没估值、进不了图的那批。对外展示总额用它 */
+  grandMonthlyCost: number;
   sharesAvailable: boolean;
   costSharesAvailable: boolean;
   topCostCategory: AssetCategory | null;
@@ -114,6 +116,7 @@ export function computeAllocation(rows: AllocationAssetRow[]): AllocationResult 
     byCategory,
     totalValue,
     totalMonthlyCost,
+    grandMonthlyCost: totalMonthlyCost + excludedMonthlyCost,
     sharesAvailable,
     costSharesAvailable,
     topCostCategory,

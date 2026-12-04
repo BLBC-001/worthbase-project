@@ -154,6 +154,23 @@ describe('边界情况', () => {
     expect(result.totalMonthlyCost).toBe(2000);
   });
 
+  test('对外展示的月成本要把没估值的也算进去', () => {
+    const result = computeAllocation([
+      r('a1', AssetCategory.VEHICLE, 200000, 2000),
+      r('a2', AssetCategory.HOME, null, 1500),
+    ]);
+
+    // 图里只有 2000，但钱实际花出去 3500
+    expect(result.totalMonthlyCost).toBe(2000);
+    expect(result.grandMonthlyCost).toBe(3500);
+  });
+
+  test('没有未估值资产时，两个成本数字相等', () => {
+    const result = computeAllocation([r('a1', AssetCategory.VEHICLE, 1000, 400)]);
+    expect(result.grandMonthlyCost).toBe(result.totalMonthlyCost);
+    expect(result.grandMonthlyCost).toBe(400);
+  });
+
   test('分类缺失或者乱填，一律算「其他」', () => {
     const result = computeAllocation([
       r('a1', null, 1000),

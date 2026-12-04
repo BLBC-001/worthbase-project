@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAppTheme, formatCurrency } from '@/utils/format';
 import { useSettingsStore } from '@/stores/settings-store';
@@ -80,7 +80,10 @@ export default function AllocationScreen() {
 
   if (!result) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.colors.background }]} />
+      <View style={[styles.container, styles.center, { backgroundColor: theme.colors.background }]}>
+        <ActivityIndicator size="large" color={theme.colors.primary} />
+        <Text style={[styles.loadingText, { color: theme.colors.onSurfaceVariant }]}>正在汇总占比…</Text>
+      </View>
     );
   }
 
@@ -109,11 +112,14 @@ export default function AllocationScreen() {
           {isValue ? '资产总估值' : '每月持有成本'}
         </Text>
         <Text style={[styles.heroAmount, { color: theme.colors.onPrimary }]}>
-          {formatCurrency(isValue ? result.totalValue : result.totalMonthlyCost, currencySymbol)}
+          {formatCurrency(isValue ? result.totalValue : result.grandMonthlyCost, currencySymbol)}
           {isValue ? '' : '/月'}
         </Text>
         <Text style={[styles.heroSub, { color: theme.colors.onPrimary }]}>
           共 {result.byCategory.length} 个分类
+          {!isValue && result.excludedMonthlyCost > 0
+            ? `，其中 ${formatCurrency(result.excludedMonthlyCost, currencySymbol)} 来自未估值资产`
+            : ''}
         </Text>
       </View>
 
@@ -122,6 +128,7 @@ export default function AllocationScreen() {
         {(['value', 'cost'] as Mode[]).map((m) => (
           <TouchableOpacity
             key={m}
+            testID={`mode-${m}`}
             onPress={() => setMode(m)}
             style={[
               styles.switchBtn,
@@ -296,6 +303,8 @@ export default function AllocationScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  loadingText: { marginTop: 12, fontSize: 13 },
   heroCard: {
     margin: spacing.md,
     marginBottom: spacing.sm,

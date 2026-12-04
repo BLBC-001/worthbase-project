@@ -11,6 +11,7 @@ import { AccountRepository } from '@/db/account-repository';
 import { AssetRepository } from '@/db/asset-repository';
 import { BalanceSnapshotRepository } from '@/db/balance-snapshot-repository';
 import { ValuationRepository } from '@/db/valuation-repository';
+import { HoldingCostCalculator } from '@/engine/HoldingCostCalculator';
 import { AssetCategory, AssetStatus } from '@/types/enums';
 
 jest.mock('expo-router', () => {
@@ -58,6 +59,7 @@ const getByStatus = AssetRepository.getByStatus as jest.Mock;
 const getDates = BalanceSnapshotRepository.getAllSnapshotDates as jest.Mock;
 const getSnapshots = BalanceSnapshotRepository.getAllSnapshotsChronological as jest.Mock;
 const getByAsset = ValuationRepository.getByAsset as jest.Mock;
+const calculateAll = HoldingCostCalculator.calculateAll as jest.Mock;
 
 async function renderScreen(): Promise<ReactTestRenderer> {
   let tree!: ReactTestRenderer;
@@ -82,6 +84,7 @@ describe('月报 / 年报页', () => {
     getDates.mockResolvedValue([]);
     getSnapshots.mockResolvedValue([]);
     getByAsset.mockResolvedValue([]);
+    calculateAll.mockResolvedValue(new Map());
   });
 
   test('一条快照都没有时提示没数据，不给编数字', async () => {
@@ -113,5 +116,29 @@ describe('月报 / 年报页', () => {
     // 余额 10000 + 资产没估值时回落购入价 8000
     expect(json).toContain('18,000.00');
     expect(json).toContain('净资产');
+  });
+
+  test('没估值的资产，持有成本照样算进报告', async () => {
+    getAll.mockResolvedValue([{ id: 'acc1' }]);
+    getByStatus.mockResolvedValue([
+      {
+        id: 'a1',
+        name: '旧手机',
+        category: AssetCategory.ELECTRONICS,
+        status: AssetStatus.ACTIVE,
+        valuationTracking: false, // 不进占比图
+        purchasePrice: 3000,
+        currentValuation: null,
+      },
+    ]);
+    getDates.mockResolvedValue([today()]);
+    getSnapshots.mockResolvedValue([{ accountId: 'acc1', balance: 10000, snapshotDate: today() }]);
+    calculateAll.mockResolvedValue(new Map([['a1', { monthlyTotal: 250 }]]));
+
+    const tree = await renderScreen();
+    const json = JSON.stringify(tree.toJSON());
+    // 图里没有它，但每月这 250 是真花出去的，报告得算
+    expect(json).toContain('持有成本');
+    expect(json).toContain('¥250.00');
   });
 });

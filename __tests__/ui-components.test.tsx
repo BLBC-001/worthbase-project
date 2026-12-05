@@ -10,8 +10,11 @@ import { create, act, ReactTestRenderer } from 'react-test-renderer';
 import { OnboardingView } from '@/components/OnboardingView';
 import { HoldingCostBreakdown } from '@/components/HoldingCostBreakdown';
 import { ValuationChart } from '@/components/ValuationChart';
+import { AllocationChart } from '@/components/AllocationChart';
 import { LockScreen } from '@/components/LockScreen';
 import { ValuationRepository } from '@/db/valuation-repository';
+import { AssetCategory } from '@/types/enums';
+import type { CategoryAllocation } from '@/engine/AllocationCalculator';
 import type { HoldingCostResult } from '@/types/models';
 
 // ─── Mock dependencies ───
@@ -209,6 +212,42 @@ describe('ValuationChart', () => {
     expect(tree!).toBeDefined();
     const json = JSON.stringify(tree!.toJSON());
     expect(json).toContain('当前估值');
+  });
+});
+
+describe('AllocationChart', () => {
+  const rows: CategoryAllocation[] = [
+    { category: AssetCategory.VEHICLE, value: 200000, valueShare: 80, monthlyCost: 1200, costShare: 60, itemCount: 1 },
+    { category: AssetCategory.ELECTRONICS, value: 50000, valueShare: 20, monthlyCost: 800, costShare: 40, itemCount: 2 },
+  ];
+
+  test('没有数据时给一句提示，不画空饼', () => {
+    let tree: ReactTestRenderer;
+    act(() => {
+      tree = create(React.createElement(AllocationChart, { rows: [], mode: 'value' }));
+    });
+    const json = JSON.stringify(tree!.toJSON());
+    expect(json).toContain('暂无可展示的占比');
+  });
+
+  test('有数据时不显示空状态', () => {
+    let tree: ReactTestRenderer;
+    act(() => {
+      tree = create(React.createElement(AllocationChart, { rows, mode: 'value' }));
+    });
+    const json = JSON.stringify(tree!.toJSON());
+    // 图例和扇区由 react-native-svg 绘制，测试环境里取不到文本，这里只验空状态没被触发
+    expect(json).not.toContain('暂无可展示的占比');
+    expect(tree!.toJSON()).toBeDefined();
+  });
+
+  test('切到成本口径也能渲染', () => {
+    let tree: ReactTestRenderer;
+    act(() => {
+      tree = create(React.createElement(AllocationChart, { rows, mode: 'cost' }));
+    });
+    expect(tree!).toBeDefined();
+    expect(tree!.toJSON()).toBeDefined();
   });
 });
 

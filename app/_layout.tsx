@@ -34,6 +34,8 @@ const HIDDEN_TABS: { name: string; title: string }[] = [
   { name: 'settings', title: '设置' },
   { name: 'cash-flow', title: '固定收支' },
   { name: 'usable-assets', title: '可用资金' },
+  { name: 'allocation', title: '资产占比' },
+  { name: 'reports', title: '月报年报' },
 ];
 
 export default function RootLayout() {

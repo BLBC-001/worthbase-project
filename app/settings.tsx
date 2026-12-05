@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import Constants from 'expo-constants';
+import { useRouter } from 'expo-router';
 import { useAppTheme } from '@/utils/format';
 import { THEME_COLOR_MAP } from '@/theme/colors';
 import { spacing } from '@/theme/tokens';
@@ -58,6 +59,7 @@ const DARK_MODE_OPTIONS = [
 export default function SettingsScreen() {
   const theme = useAppTheme();
   const toast = useToast();
+  const router = useRouter();
   const settings = useSettingsStore();
 
   const [pinInput, setPinInput] = useState('');
@@ -298,6 +300,13 @@ export default function SettingsScreen() {
       {/* ── Data Section ── */}
       <AppCard style={styles.section}>
         <Text style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>数据</Text>
+        <AppListItem
+          title="月报 / 年报"
+          description="按月或按年查看资产报告"
+          icon="ChartBar"
+          rightElement="chevron"
+          onPress={() => router.push('/reports')}
+        />
         <AppListItem
           title="导出 JSON 备份"
           description="完整数据备份，可用于恢复"

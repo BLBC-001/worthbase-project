@@ -1,14 +1,3 @@
-/**
- * WorthBase (家底) - Valuation Correction Sheet (REQ-3.2)
- *
- * 手动估值修正：当折旧预测偏离二手市场行情时，用户在这里
- * 1. 修正当前估值（写入估值历史，折旧预测以修正值为锚点重新计算）；
- * 2. 可选设置自定义年折旧率（覆盖策略曲线，预测改为指数衰减）。
- *
- * 顶部对照展示「策略预测当前值 vs 当前估值」的偏离额与偏离比例，
- * 让用户先看清差距再决定怎么修。
- */
-
 import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useAppTheme, formatCurrency } from '@/utils/format';
@@ -20,7 +9,6 @@ import { useToast } from '@/hooks/useToast';
 import { radius } from '@/theme/tokens';
 import type { Asset } from '@/types/models';
 
-/** 年折旧率预设（小数，1 = 100%/年） */
 export const RATE_PRESETS: { label: string; value: number }[] = [
   { label: '5%/年', value: 0.05 },
   { label: '10%/年', value: 0.1 },
@@ -40,12 +28,9 @@ export function ValuationCorrectionSheet({
 }: {
   visible: boolean;
   asset: Asset | null;
-  /** 策略推算的当前价值（用于展示偏离） */
   strategyValue: number;
-  /** 当前锚点估值（最新手动估值 / currentValuation） */
   anchorValue: number;
   onClose: () => void;
-  /** 保存回调：修正估值 + 自定义年折旧率（null = 跟随折旧策略） */
   onSaved: (valuation: number, annualDepreciationRate: number | null) => Promise<void>;
 }) {
   const theme = useAppTheme();
@@ -57,7 +42,6 @@ export function ValuationCorrectionSheet({
   const [customRateInput, setCustomRateInput] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // 打开时预填：当前估值 + 已有的自定义折旧率
   const assetId = asset?.id;
   const currentValue = asset?.currentValuation;
   const currentRate = asset?.annualDepreciationRate;
@@ -93,7 +77,6 @@ export function ValuationCorrectionSheet({
       return;
     }
 
-    // 解析年折旧率：预设 / 自定义 / 跟随策略（null）
     let rate: number | null = null;
     if (rateMode === 'preset') {
       rate = ratePreset;
@@ -124,7 +107,6 @@ export function ValuationCorrectionSheet({
         {asset?.name ?? ''}
       </Text>
 
-      {/* 预测 vs 当前估值 对照 */}
       <View style={[styles.compareCard, { backgroundColor: theme.colors.surfaceVariant }]}>
         <View style={styles.compareRow}>
           <Text style={[styles.compareLabel, { color: theme.colors.onSurfaceVariant }]}>
@@ -158,7 +140,6 @@ export function ValuationCorrectionSheet({
         </View>
       </View>
 
-      {/* 修正估值 */}
       <AppTextInput
         bottomSheet
         label="修正后的当前估值（按二手行情）"
@@ -167,7 +148,6 @@ export function ValuationCorrectionSheet({
         keyboardType="decimal-pad"
       />
 
-      {/* 折旧率参数（可选） */}
       <Text style={[styles.rateTitle, { color: theme.colors.onSurface }]}>
         年折旧率（可选，用于预测）
       </Text>

@@ -1,20 +1,5 @@
-/// <reference types="jest" />
-
-/**
- * WorthBase (家底) - REQ-3 折旧预测与出售窗口 Tests
- *
- * 覆盖：
- *  - REQ-3.1 价值模型解析与各折旧策略的未来价值曲线
- *  - REQ-3.1 累计持有成本外推 + 出售窗口（价值悬崖 / 成本反超）
- *  - REQ-3.2 手动估值修正的锚点优先级（手动估值 > currentValuation > 策略推算）
- *  - REQ-3.2 自定义年折旧率（指数衰减、非法值回落）
- *  - annual_depreciation_rate 的仓储 round-trip
- *  - migration v13 从 v12 老库升级（加列、幂等、老数据无损）
- */
-
 import initSqlJs from 'sql.js';
 
-// Mutable holder so the mocked getDatabase can access the current DB instance.
 const dbHolder: { current: any } = { current: null };
 
 jest.mock('@/db/client', () => ({
@@ -44,7 +29,6 @@ import { AmortizationType, AssetCategory, AssetStatus } from '@/types/enums';
 import type { Asset } from '@/types/models';
 import { initMockDatabase, resetMockDatabase } from './helpers/mock-database';
 
-// 固定「今天」避免测试依赖真实时钟：2026-01-14（相对 2025-01-15 持有 12 个月）
 const NOW = new Date('2026-01-14T00:00:00Z');
 
 function makeAsset(overrides: Partial<Asset> = {}): Asset {
@@ -82,7 +66,6 @@ afterAll(async () => {
   await resetMockDatabase();
 });
 
-// ─── 价值模型解析 ───
 describe('resolveValueModel', () => {
   test('自定义年折旧率优先于摊销策略', () => {
     const asset = makeAsset({ amortizationType: AmortizationType.EXPECTED_LIFESPAN, annualDepreciationRate: 0.2 });
@@ -123,10 +106,8 @@ describe('normalizeDepreciationRate', () => {
   });
 });
 
-// ─── 策略推算的当前价值 ───
 describe('getStrategyCurrentValue', () => {
   test('预期寿命：线性衰减到 0', () => {
-    // 持有 12/36 个月 → 12000 × (1 − 12/36) = 8000
     expect(getStrategyCurrentValue(makeAsset(), NOW)).toBeCloseTo(8000, 5);
   });
 
@@ -138,7 +119,6 @@ describe('getStrategyCurrentValue', () => {
 
   test('残值分摊：线性衰减到残值', () => {
     const asset = makeAsset({ amortizationType: AmortizationType.RESIDUAL_VALUE, residualValue: 2000 });
-    // 2000 + 10000 × (1 − 12/36) = 8666.67
     expect(getStrategyCurrentValue(asset, NOW)).toBeCloseTo(8666.6667, 2);
   });
 
@@ -147,7 +127,6 @@ describe('getStrategyCurrentValue', () => {
   });
 });
 
-// ─── REQ-3.1 价值曲线 ───
 describe('DepreciationForecastCalculator.computeForecast — value curves', () => {
   test('预期寿命：从锚点线性衰减到 0（剩余 24 个月）', () => {
     const forecast = DepreciationForecastCalculator.computeForecast({
@@ -203,9 +182,7 @@ describe('DepreciationForecastCalculator.computeForecast — value curves', () =
     });
 
     expect(forecast.model).toBe('custom-rate');
-    // anchor = 策略值 8000；12 个月后 = 8000 × 0.88
     expect(forecast.points[12].projectedValue).toBeCloseTo(7040, 5);
-    // 24 个月后 = 8000 × 0.88²
     expect(forecast.points[24].projectedValue).toBeCloseTo(8000 * 0.88 * 0.88, 5);
   });
 
@@ -221,12 +198,10 @@ describe('DepreciationForecastCalculator.computeForecast — value curves', () =
     for (const p of forecast.points) {
       expect(p.projectedValue).toBeNull();
     }
-    // 成本外推不受影响：900 + 300 × 6 = 2700
     expect(forecast.points[6].cumulativeCost).toBe(2700);
   });
 });
 
-// ─── REQ-3.2 锚点优先级 ───
 describe('anchor priority (manual valuation wins)', () => {
   const base = {
     monthlyCost: 0,
@@ -261,12 +236,10 @@ describe('anchor priority (manual valuation wins)', () => {
       ...base,
       latestValuation: 3000,
     });
-    // 剩余 24 个月，12 个月后 = 3000 × (1 − 12/24) = 1500
     expect(forecast.points[12].projectedValue).toBeCloseTo(1500, 5);
   });
 });
 
-// ─── REQ-3.1 累计持有成本与出售窗口 ───
 describe('cumulative cost & sell window', () => {
   test('累计成本外推 = 累计已发生 + 月度成本 × 月数', () => {
     const forecast = DepreciationForecastCalculator.computeForecast({
@@ -286,9 +259,7 @@ describe('cumulative cost & sell window', () => {
     });
 
     expect(forecast.sellWindow.kind).toBe('sell-by');
-    // 8000 × (1 − m/24) ≤ 2400 → m = 17
     expect(forecast.sellWindow.cliffMonth).toBe(17);
-    // 无持有成本 → 无成本反超月
     expect(forecast.sellWindow.costOverValueMonth).toBeNull();
     expect(forecast.sellWindow.windowStart).toBe(0);
     expect(forecast.sellWindow.windowEnd).toBe(17);
@@ -301,21 +272,18 @@ describe('cumulative cost & sell window', () => {
       horizonMonths: 24, now: NOW,
     });
 
-    // 成本反超：400m ≥ 8000(1 − m/24) → m = 11；悬崖 m = 17
     expect(forecast.sellWindow.costOverValueMonth).toBe(11);
     expect(forecast.sellWindow.cliffMonth).toBe(17);
     expect(forecast.sellWindow.windowEnd).toBe(11);
   });
 
   test('残值资产的悬崖线取 max(锚点 × 30%, 残值)', () => {
-    // 残值 2000 < 锚点 8666.67 × 30% = 2600 → 悬崖线 2600
     const asset = makeAsset({ amortizationType: AmortizationType.RESIDUAL_VALUE, residualValue: 2000 });
     const forecast = DepreciationForecastCalculator.computeForecast({
       asset, latestValuation: null, monthlyCost: 0, accumulatedCost: 0,
       horizonMonths: 24, now: NOW,
     });
 
-    // 2000 + 6666.67(1 − m/24) ≤ 2600 → m = 22
     expect(forecast.sellWindow.cliffMonth).toBe(22);
   });
 
@@ -340,7 +308,6 @@ describe('cumulative cost & sell window', () => {
     });
 
     expect(forecast.sellWindow.kind).toBe('no-pressure');
-    // 500m ≥ 12000 → m = 24
     expect(forecast.sellWindow.costOverValueMonth).toBe(24);
   });
 
@@ -366,7 +333,6 @@ describe('cumulative cost & sell window', () => {
   });
 });
 
-// ─── annual_depreciation_rate 仓储 round-trip ───
 describe('AssetRepository.annualDepreciationRate', () => {
   test('create / getById / update round-trip', async () => {
     const created = await AssetRepository.create({
@@ -387,9 +353,7 @@ describe('AssetRepository.annualDepreciationRate', () => {
   });
 });
 
-// ─── migration v13：v12 老库升级 ───
 describe('migration v13', () => {
-  /** 最小 SQLiteDatabase 适配器，直接跑在裸 sql.js 上 */
   function adapter(raw: any) {
     return {
       async execAsync(sql: string) { raw.run(sql); },
@@ -413,7 +377,6 @@ describe('migration v13', () => {
     } as any;
   }
 
-  /** 构造一个 v12 状态的 assets 表（无 annual_depreciation_rate 列） */
   function makeV12Database(raw: any) {
     raw.run(`
       CREATE TABLE assets (
@@ -472,7 +435,6 @@ describe('migration v13', () => {
     const SQL = await initSqlJs();
     const raw = new SQL.Database();
     makeV12Database(raw);
-    // 模拟上次迁移跑了一半：列已加上，但 db_version 还没记到 13
     raw.run(`ALTER TABLE assets ADD COLUMN annual_depreciation_rate REAL;`);
 
     await expect(runMigrations(adapter(raw))).resolves.not.toThrow();
@@ -482,7 +444,6 @@ describe('migration v13', () => {
   });
 });
 
-// 常量自检：悬崖线比例可读性
 describe('constants', () => {
   test('CLIFF_RATIO = 0.3', () => {
     expect(CLIFF_RATIO).toBe(0.3);

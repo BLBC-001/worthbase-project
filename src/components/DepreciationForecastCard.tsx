@@ -1,13 +1,3 @@
-/**
- * WorthBase (家底) - Depreciation Forecast Card (REQ-3.1)
- *
- * 资产详情页的「折旧预测与出售窗口」区块：
- * - 按资产折旧策略（或自定义年折旧率）预测未来 24 个月的资产价值；
- * - 外推累计持有成本，双曲线对照；
- * - 给出出售窗口建议（价值悬崖 / 成本反超两个「卖晚了」信号）；
- * - 入口按钮打开 ValuationCorrectionSheet 手动修正估值（REQ-3.2）。
- */
-
 import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Dimensions } from 'react-native';
 import { LineChart } from 'react-native-chart-kit';
@@ -35,7 +25,6 @@ export function DepreciationForecastCard({
   asset: Asset;
   holdingCost: HoldingCostResult | null;
   currencySymbol?: string;
-  /** 修正估值保存后回调（父组件刷新数据） */
   onChanged: () => void;
 }) {
   const theme = useAppTheme();
@@ -46,7 +35,6 @@ export function DepreciationForecastCard({
   const [forecast, setForecast] = useState<DepreciationForecast | null>(null);
   const [showCorrection, setShowCorrection] = useState(false);
 
-  // 读取最新手动估值（预测锚点）
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -56,7 +44,6 @@ export function DepreciationForecastCard({
     return () => { cancelled = true; };
   }, [asset.id, asset.currentValuation, asset.annualDepreciationRate]);
 
-  // 纯同步计算预测（持有成本由父组件算好注入）
   useEffect(() => {
     setForecast(
       DepreciationForecastCalculator.computeForecast({
@@ -82,7 +69,6 @@ export function DepreciationForecastCard({
     }
   };
 
-  // 图表数据：只取有数值的点；标签每 6 个月标一次
   const chartablePoints = points.filter((p) => p.projectedValue !== null);
   const labelStep = Math.max(1, Math.floor(forecast.horizonMonths / 4));
   const chartData = {
@@ -120,7 +106,6 @@ export function DepreciationForecastCard({
         折旧预测与出售窗口
       </Text>
 
-      {/* 出售窗口建议横幅 */}
       {sellWindow.kind === 'sell-by' ? (
         <View style={[styles.adviceCard, { backgroundColor: theme.colors.warning + '26' }]}>
           <Icon name="TrendingDown" size={20} color="warning" />
@@ -171,7 +156,6 @@ export function DepreciationForecastCard({
         </View>
       )}
 
-      {/* 双曲线图 */}
       {model !== 'unavailable' && chartablePoints.length >= 2 ? (
         <LineChart
           data={chartData}
@@ -191,7 +175,6 @@ export function DepreciationForecastCard({
         />
       ) : null}
 
-      {/* 摘要行 */}
       <View style={[styles.summaryCard, { backgroundColor: theme.colors.surfaceVariant }]}>
         <Row label="当前估值" value={formatCurrency(anchorValue, currencySymbol)} theme={theme} />
         {showDeviation ? (
@@ -235,7 +218,6 @@ export function DepreciationForecastCard({
         ) : null}
       </View>
 
-      {/* 修正估值入口（REQ-3.2） */}
       <AppButton
         title="手动修正估值"
         variant="secondary"

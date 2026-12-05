@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS assets (
   weight_grams REAL,
   image_path TEXT,
   icon TEXT,
+  annual_depreciation_rate REAL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

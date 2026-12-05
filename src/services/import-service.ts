@@ -127,6 +127,8 @@ export const ImportService = {
             sellPrice: a.sellPrice ?? null, weightGrams: a.weightGrams ?? null,
             imagePath: a.imagePath ?? null,
             icon: a.icon ?? null,
+            // 老备份没有 annualDepreciationRate —— 回落 null（跟随折旧策略）
+            annualDepreciationRate: a.annualDepreciationRate ?? null,
           });
           assetIdMap.set(a.id, created.id);
         }

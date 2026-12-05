@@ -141,4 +141,24 @@ describe('月报 / 年报页', () => {
     expect(json).toContain('持有成本');
     expect(json).toContain('¥250.00');
   });
+
+  test('翻到上一期不重新读数据库，只重算', async () => {
+    getAll.mockResolvedValue([{ id: 'acc1' }]);
+    getByStatus.mockResolvedValue([]);
+    getDates.mockResolvedValue([today()]);
+    getSnapshots.mockResolvedValue([{ accountId: 'acc1', balance: 10000, snapshotDate: today() }]);
+    getByStatus.mockClear();
+
+    const tree = await renderScreen();
+    expect(getByStatus).toHaveBeenCalledTimes(1);
+
+    const arrows = tree.root.findAll(
+      (node) => node.props?.testID === 'period-prev' && typeof node.props.onPress === 'function'
+    );
+    act(() => {
+      arrows[0].props.onPress();
+    });
+
+    expect(getByStatus).toHaveBeenCalledTimes(1);
+  });
 });

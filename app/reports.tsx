@@ -4,7 +4,7 @@
  * 期间内没有快照的月份如实标「无数据」，不插值。
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View, ActivityIndicator } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useAppTheme, formatCurrency } from '@/utils/format';
@@ -27,7 +27,7 @@ import type { PeriodReport, ReportPeriod } from '@/engine/ReportBuilder';
 import { exportReport } from '@/services/report-export-service';
 import type { ReportFormat } from '@/services/report-export-service';
 import { AssetCategoryLabels, AssetStatus } from '@/types/enums';
-import type { ValuationHistory } from '@/types/models';
+import type { Asset, HoldingCostResult, ValuationHistory } from '@/types/models';
 import { useToast } from '@/hooks/useToast';
 import { ASSET_CATEGORY_ICONS } from '@/theme/icons';
 import { AppCard } from '@/components/ui/Card';
@@ -38,6 +38,14 @@ import { Icon } from '@/components/ui/Icon';
 import { spacing, radius } from '@/theme/tokens';
 
 type ReportKind = 'month' | 'year';
+
+/** 与期间无关的原始数据，进页面读一次就够，翻页只拿它重算 */
+interface ReportSources {
+  assets: Asset[];
+  histories: Map<string, ValuationHistory[]>;
+  trendPoints: { date: string; netWorth: number }[];
+  costs: Map<string, HoldingCostResult>;
+}
 
 function currentPeriod(kind: ReportKind): ReportPeriod {
   const now = new Date();
@@ -53,8 +61,36 @@ export default function ReportsScreen() {
   const [period, setPeriod] = useState<ReportPeriod>(currentPeriod('month'));
   const [report, setReport] = useState<PeriodReport | null>(null);
   const [exporting, setExporting] = useState<ReportFormat | null>(null);
+  const sourcesRef = useRef<ReportSources | null>(null);
+  // 聚焦时要知道当前是哪一期，但不能因为它变化就重新查库
+  const periodRef = useRef(period);
+  useEffect(() => {
+    periodRef.current = period;
+  }, [period]);
 
-  const load = useCallback(async (p: ReportPeriod) => {
+  const rebuild = useCallback((p: ReportPeriod, sources: ReportSources) => {
+    const range = getPeriodRange(p);
+    const allocation = AllocationCalculator.computeAllocation(
+      AllocationCalculator.buildAllocationRows(
+        sources.assets,
+        buildValuationsAsOf(sources.assets, sources.histories, range.endDate),
+        sources.costs
+      )
+    );
+
+    setReport(
+      buildPeriodReport({
+        period: p,
+        trendPoints: sources.trendPoints,
+        allocation: allocation.byCategory,
+        // 和占比页用同一个总额，别让两个页面报出两个数
+        monthlyHoldingCost: allocation.grandMonthlyCost,
+        movers: buildMovers(sources.assets, sources.histories, range.startDate, range.endDate),
+      })
+    );
+  }, []);
+
+  const loadSources = useCallback(async () => {
     const accounts = await AccountRepository.getAll();
     const assets = await AssetRepository.getByStatus(AssetStatus.ACTIVE);
     const tracked = assets.filter((asset) => asset.valuationTracking);
@@ -74,31 +110,28 @@ export default function ReportsScreen() {
       dates: [...datesDesc].reverse(),
       snapshots,
     });
-    const trendPoints = [...series.values()].map((point) => ({ date: point.date, netWorth: point.netWorth }));
 
-    const range = getPeriodRange(p);
     const costs = await HoldingCostCalculator.calculateAll(assets);
-    const allocation = AllocationCalculator.computeAllocation(
-      AllocationCalculator.buildAllocationRows(assets, buildValuationsAsOf(assets, histories, range.endDate), costs)
-    );
-
-    setReport(
-      buildPeriodReport({
-        period: p,
-        trendPoints,
-        allocation: allocation.byCategory,
-        // 和占比页用同一个总额，别让两个页面报出两个数
-        monthlyHoldingCost: allocation.grandMonthlyCost,
-        movers: buildMovers(assets, histories, range.startDate, range.endDate),
-      })
-    );
-  }, []);
+    const sources: ReportSources = {
+      assets,
+      histories,
+      trendPoints: [...series.values()].map((point) => ({ date: point.date, netWorth: point.netWorth })),
+      costs,
+    };
+    sourcesRef.current = sources;
+    rebuild(periodRef.current, sources);
+  }, [rebuild]);
 
   useFocusEffect(
     useCallback(() => {
-      load(period);
-    }, [load, period])
+      loadSources();
+    }, [loadSources])
   );
+
+  // 翻页时只重算，不再回数据库
+  useEffect(() => {
+    if (sourcesRef.current) rebuild(period, sourcesRef.current);
+  }, [period, rebuild]);
 
   const switchKind = (kind: ReportKind) => setPeriod(currentPeriod(kind));
 
@@ -132,13 +165,13 @@ export default function ReportsScreen() {
       </View>
 
       <View style={[styles.periodBar, { backgroundColor: theme.colors.surfaceVariant }]}>
-        <TouchableOpacity onPress={() => setPeriod(shiftPeriod(period, -1))} hitSlop={10}>
+        <TouchableOpacity testID="period-prev" onPress={() => setPeriod(shiftPeriod(period, -1))} hitSlop={10}>
           <Icon name="ChevronLeft" size={22} color="onSurfaceVariant" />
         </TouchableOpacity>
         <Text style={[styles.periodLabel, { color: theme.colors.onSurface }]}>
           {report?.periodLabel ?? ''}
         </Text>
-        <TouchableOpacity onPress={() => setPeriod(shiftPeriod(period, 1))} hitSlop={10}>
+        <TouchableOpacity testID="period-next" onPress={() => setPeriod(shiftPeriod(period, 1))} hitSlop={10}>
           <Icon name="ChevronRight" size={22} color="onSurfaceVariant" />
         </TouchableOpacity>
       </View>

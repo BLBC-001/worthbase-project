@@ -26,6 +26,7 @@ interface AssetRow {
   weight_grams: number | null;
   image_path: string | null;
   icon: string | null;
+  annual_depreciation_rate: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -50,6 +51,7 @@ function rowToAsset(row: AssetRow): Asset {
     weightGrams: row.weight_grams,
     imagePath: row.image_path,
     icon: row.icon,
+    annualDepreciationRate: row.annual_depreciation_rate ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -97,13 +99,15 @@ export const AssetRepository = {
         id, name, category, purchase_date, purchase_price,
         amortization_type, expected_lifespan_months, residual_value,
         valuation_tracking, current_valuation, usage_tracking, initial_use_count, status,
-        sell_date, sell_price, weight_grams, image_path, icon, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+        sell_date, sell_price, weight_grams, image_path, icon, annual_depreciation_rate,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
       id, asset.name, asset.category, asset.purchaseDate, asset.purchasePrice,
       asset.amortizationType, asset.expectedLifespanMonths, asset.residualValue,
       asset.valuationTracking ? 1 : 0, asset.currentValuation, asset.usageTracking ? 1 : 0,
       asset.initialUseCount ?? 0,
-      asset.status, asset.sellDate, asset.sellPrice, asset.weightGrams, asset.imagePath, asset.icon, now, now
+      asset.status, asset.sellDate, asset.sellPrice, asset.weightGrams, asset.imagePath, asset.icon,
+      asset.annualDepreciationRate ?? null, now, now
     );
     return { ...asset, id, createdAt: now, updatedAt: now };
   },
@@ -131,6 +135,7 @@ export const AssetRepository = {
     if (updates.weightGrams !== undefined) { fields.push('weight_grams = ?'); values.push(updates.weightGrams); }
     if (updates.imagePath !== undefined) { fields.push('image_path = ?'); values.push(updates.imagePath); }
     if (updates.icon !== undefined) { fields.push('icon = ?'); values.push(updates.icon); }
+    if (updates.annualDepreciationRate !== undefined) { fields.push('annual_depreciation_rate = ?'); values.push(updates.annualDepreciationRate); }
 
     if (fields.length === 0) return;
     fields.push('updated_at = ?');

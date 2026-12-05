@@ -234,7 +234,7 @@ describe('Asset Repository', () => {
       sellDate: null,
       sellPrice: null,
       weightGrams: null,
-      imagePath: null, icon: null,
+      imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     expect(created.id).toBeDefined();
@@ -253,14 +253,14 @@ describe('Asset Repository', () => {
       purchaseDate: '2025-01-01', purchasePrice: 1000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
     await AssetRepository.create({
       name: 'Retired Asset', category: AssetCategory.HOME,
       purchaseDate: '2025-01-01', purchasePrice: 2000,
       amortizationType: AmortizationType.NO_AMORTIZATION, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.RETIRED, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.RETIRED, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     const active = await AssetRepository.getByStatus(AssetStatus.ACTIVE);
@@ -278,14 +278,14 @@ describe('Asset Repository', () => {
       purchaseDate: '2025-01-01', purchasePrice: 1000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
     await AssetRepository.create({
       name: 'Sofa', category: AssetCategory.HOME,
       purchaseDate: '2025-01-01', purchasePrice: 2000,
       amortizationType: AmortizationType.NO_AMORTIZATION, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     const electronics = await AssetRepository.getByCategory(AssetCategory.ELECTRONICS);
@@ -299,7 +299,7 @@ describe('Asset Repository', () => {
       purchaseDate: '2025-01-01', purchasePrice: 1000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: 36,
       residualValue: null, valuationTracking: false, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     await AssetRepository.update(asset.id, {
@@ -320,7 +320,7 @@ describe('Asset Repository', () => {
       purchaseDate: '2025-01-01', purchasePrice: 1000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     await AssetRepository.markRetired(asset.id);
@@ -334,7 +334,7 @@ describe('Asset Repository', () => {
       purchaseDate: '2025-01-01', purchasePrice: 1000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     await AssetRepository.recordSale(asset.id, '2025-06-15', 600);
@@ -350,7 +350,7 @@ describe('Asset Repository', () => {
       purchaseDate: '2025-01-01', purchasePrice: 1000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     await AssetRepository.delete(asset.id);
@@ -364,7 +364,7 @@ describe('Asset Repository', () => {
       purchaseDate: '2025-01-01', purchasePrice: 1000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: true, currentValuation: 900, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     await ValuationRepository.create({ assetId: asset.id, valuation: 900, recordedDate: '2025-01-01' });
@@ -390,7 +390,7 @@ describe('Valuation Repository', () => {
       purchaseDate: '2025-01-01', purchasePrice: 1000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: true, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     await ValuationRepository.create({ assetId: asset.id, valuation: 900, recordedDate: '2025-02-01' });
@@ -409,7 +409,7 @@ describe('Valuation Repository', () => {
       purchaseDate: '2025-01-01', purchasePrice: 1000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: true, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     await ValuationRepository.create({ assetId: asset.id, valuation: 900, recordedDate: '2025-01-01' });
@@ -428,14 +428,14 @@ describe('Valuation Repository', () => {
       purchaseDate: '2025-01-01', purchasePrice: 1000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: true, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
     const asset2 = await AssetRepository.create({
       name: 'B', category: AssetCategory.ELECTRONICS,
       purchaseDate: '2025-01-01', purchasePrice: 2000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: true, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     await ValuationRepository.create({ assetId: asset1.id, valuation: 900, recordedDate: '2025-01-01' });
@@ -453,7 +453,7 @@ describe('Valuation Repository', () => {
       purchaseDate: '2025-01-01', purchasePrice: 1000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: true, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     const record = await ValuationRepository.create({ assetId: asset.id, valuation: 900, recordedDate: '2025-01-01' });
@@ -595,7 +595,7 @@ describe('AssetRepository - markRetired with ended_reason', () => {
       purchaseDate: '2025-01-01', purchasePrice: 1000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     await RecurringExpenseRepository.create({
@@ -629,7 +629,7 @@ describe('AssetRepository - markRetired with ended_reason', () => {
       purchaseDate: '2025-01-01', purchasePrice: 1000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     // Create two recurring expenses
@@ -688,7 +688,7 @@ describe('Initial Use Count', () => {
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null,
       usageTracking: true, initialUseCount: 50,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     expect(asset.initialUseCount).toBe(50);
@@ -709,7 +709,7 @@ describe('Initial Use Count', () => {
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null,
       usageTracking: true, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     const fetched = await AssetRepository.getById(asset.id);
@@ -723,7 +723,7 @@ describe('Initial Use Count', () => {
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null,
       usageTracking: true, initialUseCount: 50,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     const result = await UsageCalculator.calculate(asset);
@@ -740,7 +740,7 @@ describe('Initial Use Count', () => {
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null,
       usageTracking: true, initialUseCount: 50,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     // Add 10 usage records on different dates
@@ -766,7 +766,7 @@ describe('Initial Use Count', () => {
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null,
       usageTracking: true, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     const result = await UsageCalculator.calculate(asset);
@@ -784,7 +784,7 @@ describe('Initial Use Count', () => {
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null,
       usageTracking: true, initialUseCount: 10,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     // Asset with usageTracking disabled but has initialUseCount
@@ -794,7 +794,7 @@ describe('Initial Use Count', () => {
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null,
       usageTracking: false, initialUseCount: 50,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     const allAssets = [tracked, untracked];
@@ -1004,7 +1004,7 @@ describe('RecurringExpenseRepository - frequency', () => {
       purchaseDate: '2025-01-01', purchasePrice: 1000,
       amortizationType: AmortizationType.SIMPLE_LINEAR, expectedLifespanMonths: null,
       residualValue: null, valuationTracking: false, currentValuation: null, usageTracking: false, initialUseCount: 0,
-      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null,
+      status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null, weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
   }
 
@@ -1062,7 +1062,7 @@ describe('SettlementCalculator (卖出结算口径)', () => {
       residualValue: null, valuationTracking: false, currentValuation: null,
       usageTracking: false, initialUseCount: 0,
       status: AssetStatus.SOLD, sellDate: '2022-10-15', sellPrice: 2400,
-      weightGrams: null, imagePath: null, icon: null,
+      weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
 
     const result = await SettlementCalculator.calculate(asset);
@@ -1086,7 +1086,7 @@ describe('SettlementCalculator (卖出结算口径)', () => {
       residualValue: null, valuationTracking: false, currentValuation: null,
       usageTracking: false, initialUseCount: 0,
       status: AssetStatus.SOLD, sellDate: '2023-01-15', sellPrice: 6000,
-      weightGrams: null, imagePath: null, icon: null,
+      weightGrams: null, imagePath: null, icon: null, annualDepreciationRate: null,
     });
     await RecurringExpenseRepository.create({
       assetId: asset.id, name: '云存储', amount: 100,

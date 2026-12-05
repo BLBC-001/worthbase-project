@@ -26,6 +26,7 @@ import { MaintenanceRepository } from '@/db/maintenance-repository';
 import { UsageRepository } from '@/db/usage-repository';
 import { UsageCalculator } from '@/engine/UsageCalculator';
 import { HoldingCostBreakdown } from './HoldingCostBreakdown';
+import { DepreciationForecastCard } from './DepreciationForecastCard';
 import { ValuationChart } from './ValuationChart';
 import { SettlementModal } from './SettlementModal';
 import { AddAssetModal } from './AddAssetModal';
@@ -368,6 +369,16 @@ export function AssetDetailModal({ asset, onClose, onEdit }: {
             <Text style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>持有成本</Text>
             <HoldingCostBreakdown result={holdingCost} currencySymbol={currencySymbol} />
           </View>
+        ) : null}
+
+        {/* REQ-3 折旧预测与出售窗口（含 REQ-3.2 手动估值修正入口） */}
+        {isActive ? (
+          <DepreciationForecastCard
+            asset={asset}
+            holdingCost={holdingCost}
+            currencySymbol={currencySymbol}
+            onChanged={() => { loadData(); loadAssets(); }}
+          />
         ) : null}
 
         {/* Settlement */}

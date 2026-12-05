@@ -275,6 +275,7 @@ describe('cash flow monthly normalization', () => {
       weightGrams: null,
       imagePath: null,
       icon: null,
+      annualDepreciationRate: null,
     });
     await RecurringExpenseRepository.create({
       assetId: asset.id,
@@ -501,6 +502,7 @@ describe('UsableAssetsCalculator', () => {
       currentValuation: null, usageTracking: false, initialUseCount: 0,
       status: AssetStatus.ACTIVE, sellDate: null, sellPrice: null,
       weightGrams: null, imagePath: null, icon: null,
+      annualDepreciationRate: null,
     });
     await RecurringExpenseRepository.create({
       assetId: asset.id, name: '车险', amount: 800,
@@ -731,14 +733,14 @@ describe('migration v11', () => {
              VALUES ('old-1', '老工资卡', 'bank_card', NULL, 0, NULL, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');`);
   }
 
-  test('v10 → v12：加列、建表、老数据无损', async () => {
+  test('v10 → v13：加列、建表、老数据无损', async () => {
     const SQL = await initSqlJs();
     const raw = new SQL.Database();
     makeV10Database(raw);
 
     await runMigrations(adapter(raw));
 
-    expect(await getDbVersion(adapter(raw))).toBe(12);
+    expect(await getDbVersion(adapter(raw))).toBe(13);
 
     const accounts = raw.exec('SELECT id, name, maturity_date, currency_code FROM accounts;');
     expect(accounts[0].values).toEqual([['old-1', '老工资卡', null, 'CNY']]);
@@ -761,7 +763,7 @@ describe('migration v11', () => {
     await runMigrations(adapter(raw)); // 第二次应被 currentVersion >= CURRENT_VERSION 短路
     await runMigrations(adapter(raw));
 
-    expect(await getDbVersion(adapter(raw))).toBe(12);
+    expect(await getDbVersion(adapter(raw))).toBe(13);
     expect(raw.exec('SELECT COUNT(*) FROM accounts;')[0].values[0][0]).toBe(1);
     expect(raw.exec('SELECT COUNT(*) FROM cash_flows;')[0].values[0][0]).toBe(0);
     expect(raw.exec('SELECT COUNT(*) FROM exchange_rates;')[0].values[0][0]).toBe(0);
@@ -777,7 +779,7 @@ describe('migration v11', () => {
     raw.run(`ALTER TABLE accounts ADD COLUMN maturity_date TEXT;`);
 
     await expect(runMigrations(adapter(raw))).resolves.not.toThrow();
-    expect(await getDbVersion(adapter(raw))).toBe(12);
+    expect(await getDbVersion(adapter(raw))).toBe(13);
 
     raw.close();
   });
@@ -790,13 +792,13 @@ describe('migration v11', () => {
     raw.run(`ALTER TABLE accounts ADD COLUMN currency_code TEXT NOT NULL DEFAULT 'CNY';`);
 
     await expect(runMigrations(adapter(raw))).resolves.not.toThrow();
-    expect(await getDbVersion(adapter(raw))).toBe(12);
+    expect(await getDbVersion(adapter(raw))).toBe(13);
     expect(raw.exec('SELECT COUNT(*) FROM exchange_rates;')[0].values[0][0]).toBe(0);
 
     raw.close();
   });
 
-  test('全新库（CREATE_TABLES_SQL）已经是 v12 形状', async () => {
+  test('全新库（CREATE_TABLES_SQL）已经是 v13 形状', async () => {
     // initMockDatabase 跑的就是 schema.ts —— 新装用户不经过 migration
     const db = getMockDb();
     const account = await AccountRepository.create({

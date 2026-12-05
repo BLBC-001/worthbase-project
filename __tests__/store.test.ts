@@ -96,6 +96,7 @@ function makeAsset(overrides: Partial<Asset> = {}): Asset {
     sellPrice: null,
     weightGrams: null,
     imagePath: null, icon: null,
+    annualDepreciationRate: null,
     createdAt: '2025-01-15T00:00:00Z',
     updatedAt: '2025-01-15T00:00:00Z',
     ...overrides,
@@ -257,6 +258,7 @@ describe('Asset Store', () => {
       sellDate: null,
       sellPrice: null,
       weightGrams: null,
+      annualDepreciationRate: null,
     });
 
     expect(result.status).toBe(AssetStatus.ACTIVE);

@@ -37,8 +37,6 @@
 
 ## 更新记录
 
-自 2026-10 起的提交历史（GitHub Commits）：
-
 <p align="center">
   <img src="./docs/screenshots/update-log-1.png" alt="2026-11 提交记录" width="100%">
   <br><em>2026-11 — F1 多币种、未来可用资金、发布 1.7.2 / 1.8.0</em>

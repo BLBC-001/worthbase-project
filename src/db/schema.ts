@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   type TEXT NOT NULL,
   icon TEXT,
   sort_order INTEGER NOT NULL DEFAULT 0,
+  currency_code TEXT NOT NULL DEFAULT 'CNY',
   maturity_date TEXT,
   deleted_at TEXT,
   created_at TEXT NOT NULL,
@@ -116,6 +117,19 @@ CREATE TABLE IF NOT EXISTS usage_records (
   created_at TEXT NOT NULL,
   FOREIGN KEY (asset_id) REFERENCES assets(id) ON DELETE CASCADE
 );
+
+-- 历史汇率表 (F1 多币种)
+-- 存「某日期 from → to 的汇率」，支持 REQ-1.3 的历史趋势按快照日换算。
+-- from/to 只存货币对代码（SEC-1.1：不存任何财务数据）。
+CREATE TABLE IF NOT EXISTS exchange_rates (
+  id TEXT PRIMARY KEY NOT NULL,
+  from_currency TEXT NOT NULL,
+  to_currency TEXT NOT NULL,
+  rate REAL NOT NULL,
+  as_of_date TEXT NOT NULL,
+  source TEXT,
+  created_at TEXT NOT NULL
+);
 `;
 
 /** Performance indexes */
@@ -146,4 +160,7 @@ CREATE INDEX IF NOT EXISTS idx_assets_category ON assets(category);
 -- 使用记录：按资产和日期查询
 CREATE INDEX IF NOT EXISTS idx_usage_asset_date ON usage_records(asset_id, used_at);
 CREATE INDEX IF NOT EXISTS idx_usage_used_at ON usage_records(used_at);
+
+-- 历史汇率：按货币对和日期查询（历史趋势换算 / 同货币对回填）
+CREATE INDEX IF NOT EXISTS idx_exchange_rate_pair_date ON exchange_rates(from_currency, to_currency, as_of_date);
 `;

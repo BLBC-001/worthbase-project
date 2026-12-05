@@ -6,6 +6,7 @@
 import { getDatabase } from './client';
 import type { AppSettings } from '@/types/models';
 import { DEFAULT_SETTINGS } from '@/types/models';
+import { DEFAULT_BASE_CURRENCY, isoCodeFromLegacySymbol, normalizeCurrencyCode } from '@/types/currencies';
 
 export const SettingsRepository = {
   /**
@@ -84,13 +85,19 @@ export const SettingsRepository = {
       return v ? parseFloat(v) : def;
     };
 
+    // 基准货币：新 key `base_currency` 优先；旧 key `currency_symbol`（符号）一次性映射到代码
+    const baseCurrency =
+      normalizeCurrencyCode(map.get('base_currency')) ??
+      isoCodeFromLegacySymbol(map.get('currency_symbol')) ??
+      DEFAULT_BASE_CURRENCY;
+
     return {
       appLockEnabled: getBool('app_lock_enabled', DEFAULT_SETTINGS.appLockEnabled),
       pinHash: map.get('pin_hash') ?? null,
       biometricEnabled: getBool('biometric_enabled', DEFAULT_SETTINGS.biometricEnabled),
       themeColor: getStr('theme_color', DEFAULT_SETTINGS.themeColor),
       darkMode: getStr('dark_mode', DEFAULT_SETTINGS.darkMode) as AppSettings['darkMode'],
-      currencySymbol: getStr('currency_symbol', DEFAULT_SETTINGS.currencySymbol),
+      baseCurrency,
       netWorthGoal: getNum('net_worth_goal', DEFAULT_SETTINGS.netWorthGoal),
     };
   },
@@ -106,7 +113,7 @@ export const SettingsRepository = {
     await this.set('biometric_enabled', String(settings.biometricEnabled));
     await this.set('theme_color', settings.themeColor);
     await this.set('dark_mode', settings.darkMode);
-    await this.set('currency_symbol', settings.currencySymbol);
+    await this.set('base_currency', normalizeCurrencyCode(settings.baseCurrency) ?? DEFAULT_BASE_CURRENCY);
     if (settings.netWorthGoal !== null) {
       await this.set('net_worth_goal', String(settings.netWorthGoal));
     }

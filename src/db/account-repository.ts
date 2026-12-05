@@ -8,6 +8,7 @@
 import { getDatabase, generateId } from './client';
 import type { Account } from '@/types/models';
 import { AccountType } from '@/types/enums';
+import { DEFAULT_BASE_CURRENCY } from '@/types/currencies';
 
 interface AccountRow {
   id: string;
@@ -15,6 +16,7 @@ interface AccountRow {
   type: string;
   icon: string | null;
   sort_order: number;
+  currency_code: string | null;
   maturity_date: string | null;
   deleted_at: string | null;
   created_at: string;
@@ -28,6 +30,8 @@ function rowToAccount(row: AccountRow): Account {
     type: row.type as AccountType,
     icon: row.icon,
     sortOrder: row.sort_order,
+    // 老库升级前该列不存在，SELECT * 返回 undefined —— 统一回落默认货币
+    currencyCode: row.currency_code ?? DEFAULT_BASE_CURRENCY,
     // 老库升级前该列不存在，SELECT * 返回 undefined —— 统一归一为 null
     maturityDate: row.maturity_date ?? null,
     deletedAt: row.deleted_at,
@@ -43,8 +47,11 @@ function rowToAccount(row: AccountRow): Account {
  */
 export type NewAccount = Omit<
   Account,
-  'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'maturityDate'
-> & { maturityDate?: string | null };
+  'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'maturityDate' | 'currencyCode'
+> & {
+  maturityDate?: string | null;
+  currencyCode?: string;
+};
 
 export const AccountRepository = {
   /** Get all active (non-deleted) accounts */
@@ -70,12 +77,13 @@ export const AccountRepository = {
     const now = new Date().toISOString();
     const id = generateId();
     const maturityDate = account.maturityDate ?? null;
+    const currencyCode = account.currencyCode ?? DEFAULT_BASE_CURRENCY;
     await db.runAsync(
-      `INSERT INTO accounts (id, name, type, icon, sort_order, maturity_date, deleted_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?);`,
-      id, account.name, account.type, account.icon, account.sortOrder, maturityDate, now, now
+      `INSERT INTO accounts (id, name, type, icon, sort_order, currency_code, maturity_date, deleted_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?);`,
+      id, account.name, account.type, account.icon, account.sortOrder, currencyCode, maturityDate, now, now
     );
-    return { ...account, maturityDate, id, deletedAt: null, createdAt: now, updatedAt: now };
+    return { ...account, currencyCode, maturityDate, id, deletedAt: null, createdAt: now, updatedAt: now };
   },
 
   async update(id: string, updates: Partial<Account>): Promise<void> {
@@ -88,6 +96,7 @@ export const AccountRepository = {
     if (updates.type !== undefined) { fields.push('type = ?'); values.push(updates.type); }
     if (updates.icon !== undefined) { fields.push('icon = ?'); values.push(updates.icon); }
     if (updates.sortOrder !== undefined) { fields.push('sort_order = ?'); values.push(updates.sortOrder); }
+    if (updates.currencyCode !== undefined) { fields.push('currency_code = ?'); values.push(updates.currencyCode); }
     // 显式传 null 表示清除到期日（恢复为随时可动用）
     if (updates.maturityDate !== undefined) { fields.push('maturity_date = ?'); values.push(updates.maturityDate); }
 

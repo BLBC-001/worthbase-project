@@ -8,6 +8,8 @@ import { AssetRepository } from '@/db/asset-repository';
 import { ValuationRepository } from '@/db/valuation-repository';
 import { getStrategy } from './strategies';
 import { bucketAccounts } from './accountBuckets';
+import { ExchangeRateService } from '@/services/exchange-rate-service';
+import { DEFAULT_BASE_CURRENCY } from '@/types/currencies';
 import type {
   Account,
   Asset,
@@ -40,6 +42,11 @@ export interface TrendSeriesInput {
   dates: string[];
   /** 全部余额快照，按时间升序 */
   snapshots: TrendSnapshot[];
+  /**
+   * 每个日期的 accountId → 汇率（账户货币 → 基准货币）。
+   * 缺省时按 1:1（不换算），与 F1 之前的口径逐点一致。
+   */
+  ratesByAccountByDate?: Map<string, Map<string, number>>;
 }
 
 export const NetWorthCalculator = {
@@ -49,12 +56,18 @@ export const NetWorthCalculator = {
    * 账户余额按流动性分成三桶（可用 / 受限 / 负债，见 accountBuckets.ts）。
    * **净资产总额与分桶之前完全一致** —— 拆的只是构成，不动任何历史数字。
    */
-  async calculate(currentDate: Date = new Date()): Promise<NetWorthResult> {
+  async calculate(
+    currentDate: Date = new Date(),
+    baseCurrency: string = DEFAULT_BASE_CURRENCY
+  ): Promise<NetWorthResult> {
     // 1. Liquid assets = sum of all account balances, split by liquidity bucket
     const balances = await AccountRepository.getAllLatestBalances();
     const accounts = await AccountRepository.getAll();
+    // 各账户余额先按账户货币折算到基准货币，再分桶相加（REQ-1.2）。
+    // 全为基准货币时 getRatesByAccount 直接恒等，不联网。
+    const rates = await ExchangeRateService.getRatesByAccount(accounts, baseCurrency);
     const { availableLiquid, restrictedLiquid, liabilities, liquidAssets } =
-      this.sumByBucket(accounts, balances, currentDate);
+      this.sumByBucket(accounts, balances, currentDate, rates);
 
     // 2. Asset valuations = sum of all active assets' current valuations
     const assets = await AssetRepository.getByStatus(AssetStatus.ACTIVE);
@@ -98,7 +111,8 @@ export const NetWorthCalculator = {
   sumByBucket(
     accounts: Account[],
     balances: Map<string, number>,
-    currentDate: Date = new Date()
+    currentDate: Date = new Date(),
+    rates?: Map<string, number>
   ): {
     availableLiquid: number;
     restrictedLiquid: number;
@@ -109,8 +123,10 @@ export const NetWorthCalculator = {
     const asOfDate = currentDate.toISOString().substring(0, 10);
     const buckets = bucketAccounts(accounts, asOfDate);
 
+    // 每个账户的余额 × 汇率（账户货币 → 基准货币）；缺省汇率时按 1:1
+    const rateFor = (account: Account) => rates?.get(account.id) ?? 1;
     const sum = (list: Account[]) =>
-      list.reduce((total, account) => total + (balances.get(account.id) ?? 0), 0);
+      list.reduce((total, account) => total + (balances.get(account.id) ?? 0) * rateFor(account), 0);
 
     const availableLiquid = sum(buckets.available);
     const restrictedLiquid = sum(buckets.restricted);
@@ -143,6 +159,7 @@ export const NetWorthCalculator = {
     valuationHistories,
     dates,
     snapshots,
+    ratesByAccountByDate,
   }: TrendSeriesInput): Map<string, NetWorthTrendPoint> {
     const activeAccountIds = new Set(accounts.map((a) => a.id));
     const series = new Map<string, NetWorthTrendPoint>();
@@ -156,9 +173,13 @@ export const NetWorthCalculator = {
         runningBalances.set(snapshots[snapIdx].accountId, snapshots[snapIdx].balance);
         snapIdx++;
       }
+      // 该日期的 accountId → 汇率；缺省按 1:1（REQ-1.3：历史用快照日汇率）
+      const dateRates = ratesByAccountByDate?.get(date);
       let liquidAssets = 0;
       for (const [accountId, balance] of runningBalances.entries()) {
-        if (activeAccountIds.has(accountId)) liquidAssets += balance;
+        if (activeAccountIds.has(accountId)) {
+          liquidAssets += balance * (dateRates?.get(accountId) ?? 1);
+        }
       }
 
       // 2. 估值：反向扫描找 <= date 的最近一条，找不到就用购入价兜底

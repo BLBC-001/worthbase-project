@@ -6,7 +6,7 @@
 
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-const CURRENT_VERSION = 12;
+const CURRENT_VERSION = 13;
 
 interface Migration {
   version: number;
@@ -231,6 +231,31 @@ const migrations: Migration[] = [
         );
         CREATE INDEX IF NOT EXISTS idx_exchange_rate_pair_date ON exchange_rates(from_currency, to_currency, as_of_date);
       `);
+    },
+  },
+  // Version 13: REQ-3.2 手动估值修正 —— assets.annual_depreciation_rate
+  //
+  // 用户可选的年折旧率参数（0 < rate < 1 的小数，如 0.15 = 每年 15%）。
+  // null = 不启用自定义率，折旧预测跟随摊销策略曲线。
+  // 只做 ALTER TABLE ADD COLUMN（PRAGMA 探测幂等），符合本项目的安全迁移白名单。
+  {
+    version: 13,
+    description: 'Add assets.annual_depreciation_rate for manual valuation correction',
+    up: async (db: SQLiteDatabase) => {
+      // 防御：极老/合成测试库可能没有 assets 表，直接跳过（真实 v12 库必有）
+      const tables = await db.getAllAsync<{ name: string }>(
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'assets';`
+      );
+      if (tables.length === 0) return;
+
+      const columns: { name: string }[] = await db.getAllAsync('PRAGMA table_info(assets);');
+      const hasColumn = columns.some((column) => column.name === 'annual_depreciation_rate');
+
+      if (!hasColumn) {
+        await db.execAsync(`
+          ALTER TABLE assets ADD COLUMN annual_depreciation_rate REAL;
+        `);
+      }
     },
   },
 ];

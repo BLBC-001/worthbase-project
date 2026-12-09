@@ -74,6 +74,13 @@ export interface Asset {
   imagePath: string | null;
   /** Custom Lucide icon name (null = use category default) */
   icon: string | null;
+  /**
+   * 自定义年折旧率（REQ-3.2），取值范围 (0, 1)，如 0.15 = 每年贬值 15%。
+   * null = 不启用自定义率，折旧预测跟随 amortizationType 的策略曲线。
+   * 设置后预测值按 `当前锚点值 × (1 − rate)^(月数/12)` 指数衰减，
+   * 覆盖策略曲线（策略曲线对 simple_linear 本就没有定义）。
+   */
+  annualDepreciationRate: number | null;
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
 }
@@ -286,6 +293,73 @@ export interface UsageNeglect {
   category: string;
   daysSinceLastUse: number;
   costPerUse: number;
+}
+
+// ──────────────────────────────────────────────
+// REQ-3 折旧预测与出售窗口 (Depreciation Forecast)
+// ──────────────────────────────────────────────
+
+/**
+ * 折旧预测所用的价值模型。决定「未来价值曲线怎么画」。
+ */
+export type DepreciationValueModel =
+  /** 自定义年折旧率：指数衰减 `anchor × (1 − rate)^(m/12)`（REQ-3.2） */
+  | 'custom-rate'
+  /** 预期寿命分摊：从锚点线性衰减到 0 */
+  | 'linear-to-zero'
+  /** 残值分摊：从锚点线性衰减到残值，之后保持残值 */
+  | 'linear-to-residual'
+  /** 不分摊：价值保持锚点不变 */
+  | 'flat'
+  /** 无可用曲线（simple_linear 且未设置自定义折旧率）：只能预测成本，不能预测价值 */
+  | 'unavailable';
+
+/** 折旧预测曲线上的一个点（按月推进，0 = 本月） */
+export interface DepreciationForecastPoint {
+  /** 距当前的月偏移（0 = 当前月） */
+  monthOffset: number;
+  /** 该点对应的月份（YYYY-MM） */
+  month: string;
+  /** 按价值模型预测的资产价值；模型不可用时为 null */
+  projectedValue: number | null;
+  /** 自购入以来的累计持有成本（累计已发生 + 按当前月度成本外推） */
+  cumulativeCost: number;
+  /** 从今天起继续持有到该月的「前瞻净值」= 届时价值 − 期间的持有成本（不含历史沉没成本） */
+  forwardNet: number;
+}
+
+/** 折旧预测整体结果（REQ-3.1） */
+export interface DepreciationForecast {
+  /** 曲线所使用的价值模型 */
+  model: DepreciationValueModel;
+  /** 锚点价值（手动估值优先，缺省用策略推算的当前价值） */
+  anchorValue: number;
+  /** 策略推算的当前价值（未做手动修正时的锚点） */
+  strategyValue: number;
+  /** 预测月数（默认 24） */
+  horizonMonths: number;
+  /** 逐月预测点（含 offset 0） */
+  points: DepreciationForecastPoint[];
+  /** 出售窗口建议（基于曲线与成本外推） */
+  sellWindow: SellWindowAdvice;
+}
+
+/** 出售窗口建议（REQ-3.1 的核心输出） */
+export interface SellWindowAdvice {
+  /**
+   * - sell-by：价值持续下跌，应尽快在窗口内出售（解决「卖得太晚」）
+   * - no-pressure：按当前设置价值不下降，没有必须出售的时间点
+   * - unavailable：价值模型不可用（成本预测仍可用）
+   */
+  kind: 'sell-by' | 'no-pressure' | 'unavailable';
+  /** 价值跌破「悬崖线」（锚点值 × 30% 与残值取高者）的月偏移；null = 预测期内不会跌破 */
+  cliffMonth: number | null;
+  /** 累计持有成本首次超过届时剩余价值的月偏移（「越持越亏」拐点）；null = 预测期内不会 */
+  costOverValueMonth: number | null;
+  /** 建议出售窗口起点（月偏移）；不可用时为 null */
+  windowStart: number | null;
+  /** 建议出售窗口终点（月偏移，含）；不可用时为 null */
+  windowEnd: number | null;
 }
 
 // ──────────────────────────────────────────────

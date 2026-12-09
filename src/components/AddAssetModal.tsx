@@ -249,6 +249,7 @@ export function AddAssetModal({ visible, onClose, onSaved, editAsset }: {
         icon: customIcon,
         sellDate: null,
         sellPrice: null,
+        annualDepreciationRate: editAsset?.annualDepreciationRate ?? null,
       };
 
       // Auto-add any unsaved inline form data before saving
@@ -372,6 +373,7 @@ export function AddAssetModal({ visible, onClose, onSaved, editAsset }: {
         icon: customIcon,
         sellDate: null,
         sellPrice: null,
+        annualDepreciationRate: null,
       };
       await addAsset(assetData);
       resetForm();

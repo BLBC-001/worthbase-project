@@ -25,6 +25,11 @@ interface AssetStore {
   restoreAsset: (id: string) => Promise<void>;
   recordSale: (id: string, sellDate: string, sellPrice: number) => Promise<void>;
   updateValuation: (id: string, valuation: number, date?: string) => Promise<void>;
+  /**
+   * REQ-3.2 手动估值修正：按二手行情修正当前估值（写入估值历史 + currentValuation），
+   * 并可同时设置/清除自定义年折旧率。折旧预测曲线会以修正值为锚点重新计算。
+   */
+  correctValuation: (id: string, valuation: number, annualDepreciationRate?: number | null) => Promise<void>;
   setStatusFilter: (filter: StatusFilter) => void;
   getFilteredAssets: () => Asset[];
 }
@@ -103,6 +108,25 @@ export const useAssetStore = create<AssetStore>((set, get) => ({
     set(state => ({
       assets: state.assets.map(a =>
         a.id === id ? { ...a, currentValuation: valuation } : a
+      ),
+    }));
+  },
+
+  correctValuation: async (id, valuation, annualDepreciationRate) => {
+    const recordedDate = new Date().toISOString().substring(0, 10);
+    await ValuationRepository.create({
+      assetId: id,
+      valuation,
+      recordedDate,
+    });
+    const updates: Partial<Asset> = { currentValuation: valuation };
+    if (annualDepreciationRate !== undefined) {
+      updates.annualDepreciationRate = annualDepreciationRate;
+    }
+    await AssetRepository.update(id, updates);
+    set(state => ({
+      assets: state.assets.map(a =>
+        a.id === id ? { ...a, ...updates } : a
       ),
     }));
   },

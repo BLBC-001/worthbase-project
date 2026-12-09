@@ -33,6 +33,7 @@ function makeAsset(overrides: Partial<Asset> = {}): Asset {
     weightGrams: null,
     imagePath: null,
     icon: null,
+    annualDepreciationRate: null,
     createdAt: '2025-01-01T00:00:00Z',
     updatedAt: '2025-01-01T00:00:00Z',
     ...overrides,
